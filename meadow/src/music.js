@@ -34,7 +34,7 @@ async function recording(retry) {
 
 export function init(env) {
   const button = document.getElementById('music')
-  const hosted = location.origin === owner && location.pathname.startsWith('/mole-world/previews/mole-meadow/')
+  const hosted = location.origin === owner && ['/mole-world/previews/mole-meadow/', '/mole-world/previews/mole-meadow-polish/'].some(path => location.pathname.startsWith(path))
   if (!button) return
   if (!hosted && !embedded.startsWith('data:')) {
     button.hidden = true

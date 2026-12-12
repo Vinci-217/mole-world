@@ -1,10 +1,13 @@
 // The garden is made of solids, not camera-facing scenic plates. Small static
 // parts share an indexed, spatially-batched mesh for their family of paints.
 import * as T from 'three'
-import {ground,wet,baseLand,river,breadth,waterDistance,waterLevel,path,clear,block,trails,bridges,clamp,smooth,lerp} from './layout.js'
-const {PI,sin,cos,pow,sqrt,exp,hypot,min,max,abs,floor,atan2}=Math,TAU=2*PI
+import {lily} from './water.js'
+import {buildCrossing} from './bridge-details.js'
+import {plantGrove} from './arboretum.js'
+import {ground,baseLand,river,breadth,waterDistance,waterLevel,block,trails,bridges,clamp,smooth,lerp} from './layout.js'
+const {PI,sin,cos,pow,exp,hypot,min,max,abs,floor,atan2}=Math,TAU=2*PI
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),Q=()=>new T.Quaternion()
-const Y=V(0,1,0),Z=V(0,0,1),X=V(1,0,0)
+const Y=V(0,1,0),Z=V(0,0,1)
 const palette=new Map(),tint=h=>{
  if(h?.isColor)return h
  if(!palette.has(h))palette.set(h,new T.Color(h))
@@ -12,11 +15,11 @@ const palette=new Map(),tint=h=>{
 }
 const blend=(a,b,t)=>tint(a).clone().lerp(tint(b),clamp(t,0,1))
 const dim=(c,k)=>tint(c).clone().multiplyScalar(k)
-let seed=819125
+let seed=3363654086
 function rnd(a=0,b=1){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return lerp(a,b,seed/4294967296)}
 const pick=a=>a[floor(rnd(0,a.length))]
-const sph=new T.SphereGeometry(1,10,7),round=new T.SphereGeometry(1,16,11),small=new T.SphereGeometry(1,7,4),chip=new T.IcosahedronGeometry(1,0),cube=new T.BoxGeometry()
-const jot=V(),a0=V(),n0=V(),axis=Q(),M=new T.Matrix4(),N=new T.Matrix3()
+const sph=new T.SphereGeometry(1,10,7),small=new T.SphereGeometry(1,7,4),chip=new T.IcosahedronGeometry(1,0),cube=new T.BoxGeometry()
+const jot=V(),n0=V(),axis=Q(),M=new T.Matrix4(),N=new T.Matrix3()
 const tubes=new Map()
 function cylinder(a,b,sides){
  const top=Math.round(b/max(.001,a)*20)/20,k=top+':'+sides
@@ -24,7 +27,7 @@ function cylinder(a,b,sides){
  return tubes.get(k)
 }
 const lambert=()=>new T.MeshLambertMaterial({vertexColors:true})
-const timber=lambert(),boughs=lambert(),earth=lambert(),leaves=lambert(),lightpaint=lambert()
+const timber=lambert(),earth=lambert(),leaves=lambert()
 leaves.side=T.DoubleSide
 const lampMaterial=new T.MeshBasicMaterial({vertexColors:true})
 timber.onBeforeCompile=s=>{
@@ -34,15 +37,6 @@ timber.onBeforeCompile=s=>{
   float wood=sin(p.x*9.4+sin(p.z*5.+p.y*4.)*1.62+sin(1.8*p.y+p.z)*1.73+p.z*5.);
   float vein=1.-smoothstep(.0,.15,abs(wood-.60));
   diffuseColor.rgb*=1.+(.087*wood-.112*vein)*(1.-smoothstep(4.,22.,distance(vCarve,cameraPosition)));
- `)
-}
-boughs.onBeforeCompile=s=>{
- s.vertexShader='varying vec3 vTwig;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvTwig=position;')
- s.fragmentShader='varying vec3 vTwig;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-  vec2 p=vTwig.xz+vTwig.y*vec2(.25,.82);
-  float m=sin(8.7*p.x+sin(p.y*4.5)*2.)*cos(5.*p.y-p.x)+.41*sin(p.y*17.+p.x*11.5);
-  float f=1.-smoothstep(9.,42.,distance(vTwig,cameraPosition));
-  diffuseColor.rgb*=1.+f*(.063*m+.063*smoothstep(.44,.68,m));
  `)
 }
 class Batch{
@@ -115,10 +109,9 @@ class Batch{
 const turn=(x,y,z)=>Q().setFromEuler(new T.Euler(x,y,z,'YXZ'))
 export function init(env){
  const {scene,near,toast}=env
- seed=831922
- const wood=new Batch(),stone=new Batch(),trees=new Batch(),buds=new Batch(),sail=new Batch(),lamps=new Batch()
+ const wood=new Batch(),stone=new Batch(),buds=new Batch(),lamps=new Batch()
  const glints=[],ticks=[]
- const timberRed=0x935531,bark=0x704337,inner=0x503733,honey=0xeebd62,brass=0xaf693a
+ const timberRed=0x935531,honey=0xeebd62,brass=0xaf693a
  const fresh=[0x6ea631,0x92c947,0xabc941,0x397831,0x65b23f]
  const deep=[0x367445,0x477c3a,0x23623b,0x54953e,0x5ea543]
  const cold=[0x267562,0x43894a,0x347856,0x40844e,0x538c42]
@@ -126,77 +119,6 @@ export function init(env){
  function rock(x,z,r,h=r*.56,c=0x9ba98d,y=ground(x,z),spin=rnd(0,TAU)){
   const roll=turn(rnd(-.09,.09),spin,rnd(-.1,.1))
   stone.egg(V(x,y,z),V(r,h,r*rnd(.51,.86)),p=>dim(c,.83+p.y*.25),roll,small,(p)=>{p.x+=.11*p.y*p.z;p.y+=.09*p.x*p.z})
- }
- function canopy(batch,a,w,h,d,c,quality=1,leaflets=0){
-  const seed=rnd(0,TAU),top=blend(c,0xbed757,.12),low=blend(c,0x174940,.51)
-  const g=quality===0?small:quality===1?sph:round
-  batch.egg(a,V(w,h,d),p=>blend(low,top,.48+.47*p.y+.09*sin(8*p.x+4*p.z+seed)),turn(.07,seed,.057),g,p=>{
-   const v=1+.066*sin(4.8*p.x+5.1*p.z+seed)*cos(4.3*p.y+seed)+.048*cos(6*p.y+5*p.z)
-   p.multiplyScalar(v);p.y+=.062*sin(5*p.x+2*p.z)
-  })
-  for(let i=0;i<leaflets;i++){
-   const th=rnd(0,TAU),y=rnd(-.89,.78),rho=sqrt(1-y*y)
-   const p=a.clone().add(V(w*cos(th)*rho,h*y,d*sin(th)*rho))
-   const l=rnd(.13,.29)*min(2,w)
-   const q=p.clone().add(V(cos(th)*l,(.35+y)*l,sin(th)*l))
-   buds.leaf(p,q,l*.46,blend(c,0xb9df53,rnd(.08,.46)),rnd(-1.1,1.1))
-  }
- }
- function tree(x,z,k=1,hero=false,colors=fresh){
-  const root=V(x,ground(x,z)-.18*k,z),base=root.clone()
-  const lean=rnd(-.56,.56),spin=rnd(0,TAU)
-  const pt=(a,b,c)=>root.clone().add(V(a*k,b*k,c*k))
-  const knots=[base.clone().add(V(0,-.23,0)),pt(-.18,.67,.11),pt(.05,1.88,-.18),pt(lean,3.65,.08),pt(lean*.4,5.22,-.1)]
-  wood.curve(knots,.62*k,.19*k,bark,hero?18:9,hero?12:8)
-  block(x,z,.55*k)
-  const nq=hero?10:5
-  for(let i=0;i<nq;i++){
-   const a=TAU*i/nq+spin+rnd(-.22,.22),s=sin(a),c=cos(a),r=k*rnd(1.26,1.96)
-   const tail=V(x+c*r,ground(x+c*r,z+s*r)-.08,z+s*r)
-   wood.curve([pt(-.12,rnd(.62,1.35),0),pt(c*.49,.4,s*.49),pt(c*.86,.22,s*.86),tail],k*.21,k*.04,blend(bark,0x885639,rnd(.04,.79)),hero?8:5,6)
-   if(hero)wood.curve([pt(c*.49-.16,.62,s*.49+.04),pt(c*.43-.05,1.25,s*.43-.04),pt(c*.38+lean*.16,2.01,s*.38-.11),pt(c*.29+lean*.8,3.45,s*.29+.059)],k*.037,k*.013,i%3===0?inner:0x9b6848,9,5)
-  }
-  const bundles=hero?8:5
-  for(let i=0;i<bundles;i++){
-   const a=TAU*i/bundles+spin+rnd(-.17,.17),s=sin(a),c=cos(a),h=3.92+rnd(.2,1.87),r=rnd(1.61,2.4)
-   const fork=pt(lean*.48,2.17+.95*(i%2),-.06)
-   const tip=pt(c*r+lean,h,s*r)
-   const wing=pt(c*1.35+lean,h-.86,s*1.35)
-   wood.curve([fork,pt(lean+c*.52,3.15+.41*(i%2),s*.43),wing,tip],k*.29,k*.067,blend(bark,timberRed,.21),hero?10:5,hero?9:6)
-   const base=pick(colors)
-   canopy(trees,tip,k*1.66,k*1.47,k*1.62,base,1,hero?38:0)
-   const lobes=hero?8:3
-   for(let j=0;j<lobes;j++){
-    const d=rnd(0,TAU),size=k*rnd(.56,.99)
-    const p=tip.clone().add(V(k*1.33*cos(d),k*rnd(-.71,.82),k*1.33*sin(d)))
-    canopy(trees,p,size,size*rnd(.8,1.2),size*1.05,blend(base,pick(colors),rnd(.11,.48)),hero?1:0,hero?12:0)
-    if(hero&&j%3===0)wood.curve([wing,wing.clone().lerp(p,.57).add(V(.14,.15,-.13)),p],.116*k,.031*k,bark,5,5)
-   }
-  }
-  canopy(trees,pt(.11,5.88,-.12),2.34*k,1.8*k,2.2*k,pick(colors),hero?2:1,hero?60:0)
-  for(let j=0;j<(hero?10:4);j++){
-   const a=rnd(0,TAU)
-   canopy(trees,pt(1.94*cos(a),5.98+rnd(-.57,.79),1.74*sin(a)),1.3*k,1.15*k,1.33*k,pick(colors),hero?1:0,hero?22:0)
-  }
-  if(hero){
-   for(let j=0;j<8;j++){
-    const a=rnd(-PI,PI),size=rnd(.26,.68)*k
-    const at=pt(cos(a)*1.06,.29,sin(a)*1.03)
-    canopy(trees,at,size*.91,size*.71,size*.85,pick(deep),1,12)
-   }
-  }
- }
- // A condensed distant tree silhouette costs very little and leaves the
- // foreground detailed. Gaps in the belt make the hills beyond visible.
- function copse(x,z,k,pigment){
-  const y=baseLand(x,z)-.16
-  wood.post(V(x,y,z),V(x+.18*k,y+k*4.7,z),k*.36,k*.13,0x84553e,5)
-  const at=V(x,y+k*4.55,z)
-  canopy(trees,at,k*2.58,k*2.56,k*2.55,pigment,0)
-  for(let j=0;j<4;j++){
-   const a=PI*.5*j+rnd(-.45,.45)
-   canopy(trees,at.clone().add(V(1.72*k*cos(a),k*rnd(-.4,.68),1.72*k*sin(a))),k*1.72,k*1.41,k*1.63,blend(pigment,pick(cold),.27),0)
-  }
  }
  const origins=[
   [-7.08,16.72,1.08,true,deep],[8.84,12.86,.88,true,fresh],
@@ -208,22 +130,6 @@ export function init(env){
   [4,36,.86,false,fresh],[-20,44,1.25,false,cold],[-9,40,.66,false,fresh],
   [-6,-36,.7,false,cold],[20,-40,.81,false,fresh],[42,-32,1.1,false,cold]
  ]
- for(const s of origins)tree(...s)
- for(let i=0;i<142;i++){
-  const a=i*2.3999,d=rnd(55,80)
-  const x=sin(a)*d,z=cos(a)*d
-  if(waterDistance(x,z)<2.1||abs(x)<11&&z<0||cos(a*5.7)<-.4&&d>60)continue
-  copse(x,z,rnd(.7,1.95),pick(i%3===0?cold:deep))
- }
- for(let i=0;i<175;i++){
-  const a=rnd(0,TAU),r=rnd(13,68),x=cos(a)*r,z=sin(a)*r
-  if(clear(x,z,1.11)||abs(x)<8&&z>4||x>0&&x<17&&z>-14&&z<17||sin(x*.35+z*.23)<-.15)continue
-  const d=rnd(.37,1.65)
-  for(let j=-1;j<=1;j++){
-   const u=x+j*d*.77,v=z+rnd(-.24,.24)
-   canopy(trees,V(u,ground(u,v)+d*.24,v),d*.76,d*rnd(.52,.84),d*.73,pick(j?deep:fresh),1,3)
-  }
- }
  // Blown glass seed lamps, a loop of vines, with the first flower carried by
  // the visitor's eye along the whole length of the curved approach.
  function bell(at,k=1,shade=0xffd770){
@@ -237,29 +143,6 @@ export function init(env){
   wood.post(at,V(x,y-.48*k,z),.021*k,.014*k,0x9a5535,5)
   buds.leaf(V(x,y-.45*k,z),V(x+.11*k,y-.82*k,z),.089*k,0xe97c4d,.34)
  }
- function blossom(center,r,angle,color,tip=0xf9cd52){
-  const N=5,slope=rnd(-.36,.36),z=V(0,0,1).applyQuaternion(turn(slope,angle,0))
-  const normal=V().crossVectors(Y,z).normalize(),up=V().crossVectors(z,normal)
-  for(let j=0;j<N;j++){
-   const a=j*TAU/N
-   const along=V().addScaledVector(normal,cos(a)).addScaledVector(up,sin(a))
-   const side=V().crossVectors(along,z)
-   const rot=Q().setFromRotationMatrix(new T.Matrix4().makeBasis(side,along,z))
-   sail.egg(center.clone().addScaledVector(along,r*.6),V(r*.46,r*.64,r*.235),p=>blend(color,0xfff7d0,.18+.16*p.y),rot,small)
-  }
-  sail.egg(center.clone().addScaledVector(z,.183*r),V(.35*r,.35*r,.29*r),tip,null,sph)
- }
- function tendril(points,col=0x579538,leaves=24,k=1){
-  const line=new T.CatmullRomCurve3(points)
-  wood.curve(points,.034*k,.013*k,col,min(20,points.length*3),5)
-  for(let i=0;i<leaves;i++){
-   const p=line.getPointAt((i+.4)/leaves)
-   const a=(i%2===0?-.92:1.12)+rnd(-.38,.38)
-   const l=k*rnd(.13,.324),toward=p.clone().add(V(l*sin(a),l*rnd(-.76,.58),l*cos(a)))
-   buds.leaf(p,toward,l*.48,pick(fresh),rnd(-1.22,1.1))
-  }
- }
-
  const archX=-4,archZ=6,archY=ground(archX,archZ)
  const ring=t=>V(archX+2.82*cos(PI*t),archY+.015+4.38*pow(max(0,sin(PI*t)),.885),archZ+.19*cos(TAU*t)+.04*sin(5*TAU*t))
  for(let i=0;i<4;i++){
@@ -275,18 +158,9 @@ export function init(env){
   }
   wood.curve(points,.117,.085,[0x4d6d31,0x6f9831,0x47834c,0x52592e][i],65,8)
  }
- for(let i=0;i<195;i++){
-  const t=rnd(.004,.996),a=ring(t),s=rnd(.14,.54)
-  const d=rnd(0,TAU),n=V(cos(d),rnd(-.35,.68),sin(d)).normalize()
-  const p=a.clone().addScaledVector(n,rnd(.09,.26))
-  if(i%4===0)canopy(trees,p,.293,.27,.26,pick(fresh),0,3)
-  buds.leaf(p,p.clone().addScaledVector(n,s),s*.445,pick(fresh),rnd(-1.2,1.2))
- }
- for(let i=0;i<17;i++){
-  const t=(i+.6)/17,at=ring(t)
-  const front=(i%3===2?-1:1);at.z+=front*.264
-  blossom(at,i===8?.47:rnd(.16,.31),front===1?.1:3.04,pick([0xffc738,0xffe998,0x89c5fb,0xff8b5c,0xfff9dc]))
- }
+ const arms=[]
+ // Preserve the original stone layout independently of tree and vine density.
+ seed=3363654086
  for(const side of [-1,1]){
   const x=archX+side*2.82,y=ground(x,archZ)
   block(x,archZ,.38)
@@ -295,8 +169,12 @@ export function init(env){
    const a=i/6*TAU
    rock(x+cos(a)*.51,archZ+sin(a)*.43,rnd(.13,.31),.17,0xb9ae7e)
   }
-  tendril([V(x,y+.25,archZ),V(x+side*.55,y+1.71,archZ+.06),V(x+side*.79,y+2.79,archZ+.01),V(x+side*1.31,y+3.06,archZ-.07),V(x+side*1.83,y+2.45,archZ+.11)],0x4d803e,28,1.42)
+  const arm=[V(x,y+.25,archZ),V(x+side*.55,y+1.71,archZ+.06),V(x+side*.79,y+2.79,archZ+.01),V(x+side*1.31,y+3.06,archZ-.07),V(x+side*1.83,y+2.45,archZ+.11)]
+  arms.push(arm);wood.curve(arm,.052,.017,0x4d803e,17,6)
  }
+ ticks.push(plantGrove(env,origins,{ring,arms}))
+ // Independent streams prevent these bells, steps and chimes from moving.
+ seed=1638278738
  for(const x of [-1.75,-1.26,.63,1.55]){
   const p=ring(Math.acos(x/2.82)/PI),k=rnd(.53,.73)
   const q=p.clone().add(V(0,-rnd(.3,.55),0))
@@ -356,6 +234,12 @@ export function init(env){
  // longitudinal profile as the walker's foot height, not the silhouette.
  for(const [,z] of bridges){
   const x=river(z),r=breadth(z)+2.64,n=2*Math.ceil(r/.345)
+  if(z===24){
+   // Preserve the existing seeded sequence for every other landmark.
+   for(let j=0;j<n*3;j++)rnd()
+   ticks.push(buildCrossing({scene,x,z,r,n,Batch,lamps,glints}))
+   continue
+  }
   for(let j=0;j<n;j++){
    const x0=x-r+(j+.5)*2*r/n,y=ground(x0,z)
    const q=turn(0,rnd(-.01,.01),atan2(ground(x0+.1,z)-ground(x0-.1,z),.2))
@@ -390,19 +274,13 @@ export function init(env){
    buds.leaf(at,at.clone().add(V(rnd(-.21,.21),rnd(.25,.7),rnd(-.24,.26))),rnd(.031,.076),pick(deep),rnd(-1.2,1.2))
   }
  }
- // Pads, buds and white lilies cluster in two shallow pools.
+ // Pads and white water lilies, using the original bends and random stream.
  for(let i=0;i<62;i++){
   const z=(i%2===0?32:-12)+rnd(-6.05,5.31)
   const x=river(z)+(i%3===1?-1:1)*(breadth(z)-rnd(.64,2.29)),r=rnd(.17,.49)
   if(waterDistance(x,z)>-.36)continue
-  stone.egg(V(x,waterLevel+.029,z),V(r,.022,r*.88),pick([0x348d69,0x58a653,0x398250]),turn(0,rnd(0,TAU),0),sph)
-  if(i%4===1){
-   for(let k=0;k<8;k++){
-    const a=k*TAU/8
-    sail.egg(V(x+.123*cos(a),waterLevel+.127,z+.123*sin(a)),V(.132,.067,.061),0xfff3d5,turn(0,-a,.4),small)
-   }
-   sail.egg(V(x,waterLevel+.151,z),V(.103,.084,.093),0xffc446,null,small)
-  }
+  const color=pick([0x348d69,0x58a653,0x398250]),spin=rnd(0,TAU)
+  lily(buds,x,z,r,color,spin,i%4===1||i%8===2,small)
  }
  // The breeze carries a trail of petals at the arch, a cloud of fireflies
  // at the wishing tree, and a quiet scattering of pollen at golden hour.
@@ -728,42 +606,7 @@ export function init(env){
   aureole.uniforms.light.value=night*(.63+.064*sin(t*3.18))
   aureole.uniforms.size.value=env.renderer.domElement.height*1.335
  })
- // Airborne seeds gather in the lee of the trees. A soft point shader only
- // lights them at dusk; distant particles are kept smaller than the blossom.
- const floaters=new T.BufferGeometry(),at=[]
- for(let i=0;i<1098;i++){
-  const x=rnd(-54,54),z=rnd(-52,54)
-  at.push(x,ground(x,z)+rnd(.34,3.78),z)
- }
- floaters.setAttribute('position',new T.Float32BufferAttribute(at,3))
- const pollen=new T.ShaderMaterial({
-  transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-  uniforms:{time:{value:0},night:{value:0},density:{value:1}},
-  vertexShader:`uniform float time,night,density;
-    varying float intensity;
-    void main(){
-     vec3 p=position;float a=.7*time+p.y*13.+p.z*4.;
-     p+=vec3(.58*cos(a*.6),.35*sin(a),.77*sin(a*.35));
-     vec4 mv=modelViewMatrix*vec4(p,1.);
-     gl_Position=projectionMatrix*mv;
-     float d=length(mv.xyz);
-     gl_PointSize=clamp((34.+56.*night)/max(.2,d),1.2,12.)*density;
-     intensity=(.45+.52*night)*(.59+.41*sin(2.45*a))*(1.-smoothstep(16.,39.,d));
-    }`,
-  fragmentShader:`varying float intensity;
-    void main(){
-     float v=length(gl_PointCoord-.5)*2.;
-     float f=(1.-smoothstep(.0,.45,v))+.24*(1.-smoothstep(.08,.98,v));
-     gl_FragColor=vec4(1.,.86,.38,f*intensity);
-    }`
- })
- const dust=new T.Points(floaters,pollen)
- dust.renderOrder=15;scene.add(dust)
- ticks.push(({t,night})=>{
-  pollen.uniforms.time.value=t;pollen.uniforms.night.value=night
-  pollen.uniforms.density.value=env.renderer.getPixelRatio()
- })
- wood.finish(scene,timber);stone.finish(scene,earth);trees.finish(scene,boughs);buds.finish(scene,leaves,false);sail.finish(scene,lightpaint);lamps.finish(scene,lampMaterial,false,false)
+ wood.finish(scene,timber);stone.finish(scene,earth);buds.finish(scene,leaves,false);lamps.finish(scene,lampMaterial,false,false)
  return frame=>{
   const {night,t}=frame
   lampMaterial.color.setRGB(.8+.55*night,.76+.45*night,.69+.38*night)

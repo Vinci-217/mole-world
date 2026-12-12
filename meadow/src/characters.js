@@ -14,17 +14,74 @@ export function init(env){
   if(position.length)p.position.set(...position)
   parent.add(p);return p
  }
- // Low sheen fur, dewy glass, velvet and leaf vein can share a draw.
+ // A tiny repeatable swatch: brushed nap, crossed warp/weft and a low
+ // mottling layer. Real mipmaps keep the material still while you walk;
+ // no full-screen grain, and no image files or extra object draws.
+ const PILE=1,LINEN=2,GLASS=3,DEW=4
+ function swatch(){
+  const n=128,data=new Uint8Array(n*n*4)
+  let seed=731
+  for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+   const k=(j*n+i)*4
+   seed=(Math.imul(seed,1664525)+1013904223)>>>0
+   const warp=sin(TAU*i/8+.19*sin(j*PI/8)),weft=cos(TAU*j/8+.15*cos(i*PI/8))
+   data[k]=seed>>>24
+   data[k+1]=128+59*warp+49*weft+13*cos(PI*(j+i)/8)
+   data[k+2]=seed>>>16&255
+   data[k+3]=255
+  }
+  const map=new T.DataTexture(data,n,n)
+  map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter
+  map.wrapS=map.wrapT=T.RepeatWrapping;map.generateMipmaps=true
+  map.needsUpdate=true;return map
+ }
+ const fibres=swatch()
  const coat=new T.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:0,side:T.FrontSide})
- coat.name='果蜡、绒面与叶脉'
+ coat.name='露珠、绒毛与手织布'
  coat.onBeforeCompile=shader=>{
-  shader.vertexShader='attribute vec2 finish; varying vec2 vFinish;\n'+shader.vertexShader
-  shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFinish=finish;')
-  shader.fragmentShader='varying vec2 vFinish;\n'+shader.fragmentShader
+  shader.uniforms.loom={value:fibres}
+  const surface='varying vec3 vFinish; varying vec3 vPiece;\n'
+  shader.vertexShader=surface+'attribute vec3 finish;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+   '#include <begin_vertex>\nvFinish=finish;vPiece=position;')
+  shader.fragmentShader=surface+'uniform sampler2D loom;\n'+shader.fragmentShader
   shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=vFinish.x;')
+  shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`
+  #include <normal_fragment_maps>
+  float skin=vFinish.z;
+  float edge=1.-saturate(dot(normal,normalize(vViewPosition)));
+  float velvet=edge*edge*(.5+.5*edge);
+  if(skin>.5&&skin<2.5){
+    // Two slant cuts avoid a projection seam as the creature turns.
+    vec2 a=vPiece.xy+vPiece.z*vec2(.58,-.39);
+    vec2 b=vPiece.zy+vPiece.x*vec2(-.58,.36);
+    a.x+=.071*sin(9.*a.y+.72*sin(a.x*6.));
+    vec3 thread=texture2D(loom,a*vec2(2.7,1.86)).rgb-.5;
+    vec3 tuft=texture2D(loom,b*vec2(1.19,.78)).rgb-.5;
+    if(skin<1.5){
+      diffuseColor.rgb*=1.+.27*thread.r+.16*tuft.b+.061*tuft.r;
+      normal=normalize(normal+vec3(thread.rb*.107+tuft.br*.066,0.));
+      totalEmissiveRadiance+=(diffuseColor.rgb*.42+vec3(.057,.074,.08))*velvet;
+    }else{
+      vec3 twill=texture2D(loom,vec2(a.x-.42*a.y,a.y+.42*a.x)*4.7).rgb-.5;
+      diffuseColor.rgb*=1.+.44*twill.g+.21*thread.r+.13*tuft.g;
+      normal=normalize(normal+vec3(.14*twill.gb+.065*thread.rr,0.));
+      totalEmissiveRadiance+=diffuseColor.rgb*.27*velvet;
+    }
+  }else if(skin>2.5&&skin<3.5){
+    // The sky band slides over each cornea, independent of the pin light.
+    vec3 reflected=reflect(-normalize(vViewPosition),normal);
+    float arc=smoothstep(.52,.89,reflected.y)*(.84+.16*reflected.x);
+    totalEmissiveRadiance+=vec3(.033,.054,.084)*arc+vec3(.027,.017,.011)*velvet;
+  }else if(skin>3.5){
+    vec2 uv=vPiece.xy+.5*vPiece.z;
+    vec3 bloom=texture2D(loom,uv*.63).rgb-.5;
+    diffuseColor.rgb*=1.+.064*bloom.b+.062*bloom.r;
+    totalEmissiveRadiance+=(vec3(.054,.065,.041)+.22*diffuseColor.rgb)*velvet;
+  }
+  `)
   shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*vFinish.y;')
  }
- coat.customProgramCacheKey=()=> 'clover2026'
+ coat.customProgramCacheKey=()=> 'threaded-meadow-v1'
  const colors=new Map()
  function tint(hex){if(hex.isColor)return hex
   if(!colors.has(hex))colors.set(hex,new T.Color(hex))
@@ -41,20 +98,31 @@ export function init(env){
  function batch(parent,name,offset=[0,0,0],cast=true){
   let pos=[],norm=[],color=[],finish=[],idx=[]
   const mtx=new T.Matrix4(),loc=v(),direction=v(),nm=new T.Matrix3(),q=new T.Quaternion()
-  function input(g,p,d,paint,rot,shape,polish=.8,glow=.095){
+  function input(g,p,d,paint,rot,shape,polish=.8,glow=.085,skin=0){
    const P=g.attributes.position,N=g.attributes.normal,k=pos.length/3
+   const u=v(),w=v(),a=v(),b=v()
    q.setFromEuler(new T.Euler(...(rot||[0,0,0]),'YXZ'))
    mtx.compose(v(...p),q,v(...d));nm.getNormalMatrix(mtx)
    for(let j=0;j<P.count;j++){
     loc.fromBufferAttribute(P,j)
     const {x,y,z}=loc
     const c=typeof paint==='function'?paint(x,y,z):tint(paint)
-    if(shape)shape(loc,x,y,z)
+    direction.fromBufferAttribute(N,j)
+    if(shape){
+     // Carry normals through the actual deformation. A snout grown out of
+     // the face and a bent hair lock should not light like painted spheres.
+     if(abs(y)<.85)u.set(z,0,-x);else u.set(-y,x,0)
+     u.normalize();w.crossVectors(direction,u)
+     a.copy(loc).addScaledVector(u,.0004).normalize()
+     b.copy(loc).addScaledVector(w,.0004).normalize()
+     shape(loc,x,y,z);shape(a,a.x,a.y,a.z);shape(b,b.x,b.y,b.z)
+     direction.crossVectors(a.sub(loc),b.sub(loc)).normalize()
+    }
     loc.applyMatrix4(mtx).sub(pivot)
     pos.push(loc.x,loc.y,loc.z)
-    direction.fromBufferAttribute(N,j).applyNormalMatrix(nm)
+    direction.applyNormalMatrix(nm)
     norm.push(direction.x,direction.y,direction.z)
-    color.push(c.r,c.g,c.b);finish.push(polish,glow)
+    color.push(c.r,c.g,c.b);finish.push(polish,glow,skin)
    }
    const I=g.index?.array
    if(I)for(let j=0;j<I.length;j++)idx.push(I[j]+k)
@@ -63,24 +131,25 @@ export function init(env){
   const pivot=v(...offset)
   function egg(p,d,c,opts={}){
    const {rot,shape,rough,radiance,detail=(max(...d)>.27?28:max(...d)>.12?18:max(...d)>.054?14:9)}=opts
-   input(unit(detail),p,d,c,rot,shape,rough,radiance)
+   input(unit(detail),p,d,c,rot,shape,rough,radiance,opts.skin)
   }
   function line(points,r,paint,opts={}){
    const g=new T.TubeGeometry(new T.CatmullRomCurve3(points.map(a=>v(...a))),opts.steps||max(5,3*(points.length-1)),r,opts.sides||6,!!opts.loop)
-   input(g,[0,0,0],[1,1,1],paint,null,null,opts.rough,opts.radiance)
+   input(g,[0,0,0],[1,1,1],paint,null,null,opts.rough,opts.radiance,opts.skin)
    g.dispose()
   }
   // Full three-dimensional sculpted lamina. The left and right halves
   // rise from a central trough; the stem and vein continue over its surface.
   function blade(a,b,c,width,light,dark,fold=.3,roll=0,vein=true){
-   const stem=new T.QuadraticBezierCurve3(v(...a),v(...b),v(...c)),bone=[],ss=15,rs=10
+   const stem=new T.QuadraticBezierCurve3(v(...a),v(...b),v(...c)),bone=[],ss=18,rs=12
    const P=[],I=[],C=[],up=v(sin(roll),0,cos(roll));let side
    for(let i=0;i<=ss;i++){
     const t=i/ss,at=stem.getPoint(t),axis=stem.getTangent(t)
     side=v().crossVectors(axis,up).normalize()
     const front=v().crossVectors(side,axis).normalize()
     const w=width*pow(max(.00008,sin(PI*t)),.8)*(.7+.52*t)
-    bone.push(at.clone().addScaledVector(front,.003).toArray())
+    const point=u=>at.clone().addScaledVector(side,u*w).addScaledVector(front,(abs(u)*fold+.075*Math.sqrt(1-u*u))*w+.0009).toArray()
+    bone.push(point)
     for(let j=0;j<rs;j++){
      const th=TAU*j/rs,s=cos(th),h=sin(th)
      const p=at.clone().addScaledVector(side,s*w).addScaledVector(front,(abs(s)*fold+h*.075)*w)
@@ -97,11 +166,36 @@ export function init(env){
    g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setIndex(I);g.computeVertexNormals()
    let n=0;input(g,[0,0,0],[1,1,1],()=>new T.Color().fromArray(C,(n++)*3),null,null,.64,.13)
    g.dispose()
-   if(vein)line(bone.slice(0,9),width*.05,mix(light,0xfff4a1,.36),{steps:9,sides:5})
+   if(vein){
+    const pale=mix(light,0xffef95,.42)
+    line(bone.slice(0,15).map(p=>p(0)),width*.027,pale,{steps:14,sides:5})
+    if(width>.067)for(let j=3;j<12;j+=3)for(let q of [-1,1]){
+     const s=q<0?j:j+1
+     line([bone[s](0),bone[s+1](q*.3),bone[s+2](q*.55),bone[s+3](q*.8)],width*.015,pale,{steps:5,sides:4})
+    }
+   }
+  }
+  // Parametric closed cross-sections with broken-in irregular profiles.
+  // Both columns meet on the back; bottom/top can close down to a point.
+  function lathe(rows,sides,make,paint,opts={}){
+   const P=[],I=[],C=[]
+   for(let j=0;j<=rows;j++)for(let i=0;i<sides;i++){
+    const a=TAU*i/sides
+    const p=make(j,a,j/rows),c=paint(j,a,j/rows)
+    P.push(...p);C.push(c.r,c.g,c.b)
+    if(j){
+     const k=(j-1)*sides+i,l=(j-1)*sides+(i+1)%sides
+     I.push(k,l,k+sides,l,l+sides,k+sides)
+    }
+   }
+   const g=new T.BufferGeometry()
+   g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setIndex(I);g.computeVertexNormals()
+   let n=0;input(g,[0,0,0],[1,1,1],()=>new T.Color().fromArray(C,(n++)*3),null,null,opts.rough,opts.radiance,opts.skin)
+   g.dispose()
   }
   function done(){
    const g=new T.BufferGeometry()
-   for(const [key,data,size] of [['position',pos,3],['normal',norm,3],['color',color,3],['finish',finish,2]])g.setAttribute(key,new T.Float32BufferAttribute(data,size))
+   for(const [key,data,size] of [['position',pos,3],['normal',norm,3],['color',color,3],['finish',finish,3]])g.setAttribute(key,new T.Float32BufferAttribute(data,size))
    g.setIndex(idx);g.computeBoundingSphere()
    const mesh=new T.Mesh(g,coat);mesh.name=name;mesh.receiveShadow=true;mesh.castShadow=cast
    mesh.position.copy(pivot)
@@ -109,19 +203,24 @@ export function init(env){
    pos=norm=color=finish=idx=null
    return mesh
   }
-  return {egg,line,blade,done}
+  return {egg,line,blade,lathe,done}
  }
  function eye(batch,x,y,z,s,rot=0){
-  // Rounded ink-bead, warm lower iris and two offset catchlights.
+  // A graduated iris lives on the cornea itself; no floating second
+  // pupil cutting into the surface. The warm crescent catches the trail.
   const c=cos(rot),u=sin(rot)
-  function oval(dx,dy,dz,w,h,r,col,radiance=0.06,power=.43){
+  function oval(dx,dy,dz,w,h,r,col,radiance=0.06,power=.43,skin=0){
    batch.egg([x+s*(dx*c+dz*u),y+s*dy,z+s*(dz*c-dx*u)],[s*w,s*h,s*r],col,
-    {rot:[0,rot,0],detail:w<.1?8:14,rough:power,radiance})
+    {rot:[0,rot,0],detail:skin?30:11,rough:power,radiance,skin})
   }
-  oval(0,0,0,.66,1,.36,(X,Y)=>mix(0x1e1727,0x8d4b2e,smooth(-.18,-.98,Y)))
-  oval(-.075,.092,.204,.477,.74,.184,0x231a25)
-  oval(-.211,.454,.358,.193,.201,.066,0xfff9ee,.72,.85)
-  oval(.19,-.313,.352,.085,.083,.032,0xfcebc6,.34,.76)
+  oval(0,0,0,.695,1,.414,(x,y,z)=>{
+   const pupil=hypot(x+.081,y-.095),shade=.84+.11*cos(24*atan2(y,x)+.5)
+   const iris=mix(0x241321,0xb45f27,(.31-.7*y)*shade)
+   iris.lerp(tint(0x29182a),smooth(.84,.992,hypot(x,y)))
+   return iris.lerp(tint(0x171322),smooth(.804,.631,pupil))
+  },.08,.327,GLASS)
+  oval(-.196,.407,.35,.183,.174,.049,0xfffff8,.66,.57)
+  oval(.203,-.37,.361,.078,.073,.028,0xffecbd,.48,.66)
  }
  function blink(t,stage){
   // The second blink only follows occasionally, rather than on every breath.
@@ -147,80 +246,167 @@ export function init(env){
   const base=joint(root,'花种坡 · 芝麻',x,y,z),upper=joint(base,'呼吸',0,.28,0),head=joint(upper,'回头',0,.717,.013)
   base.rotation.y=-.33
   block?.(x,z,.55)
-  const boots=batch(base,'雨后的橡胶鞋')
+  // The boots have a flat heel, turned-up toes, a welt and a rolled cuff.
+  // Keep them planted on the soil even as the gardener turns to wave.
+  const feet=[]
   for(const j of [-1,1]){
-   const a=.165*j,w=.184*j,d=ground(x+w*cos(-.33),z-w*sin(-.33))-.012-y
-   boots.egg([w,d+.11,.068],[.163,.122,.228],0x753c31,{rot:[0,a,0],shape:(p,x,y,z)=>p.y=max(y,-.895)})
-   boots.egg([w,d+.138,.076],[.168,.115,.228],(x,y)=>mix(0xc45a20,0xf8a11b,.4+y*.9),{rot:[0,a,0],rough:.51})
-   boots.egg([w,d+.189,.028],[.137,.11,.145],0xe78321,{rough:.63})
-   boots.egg([w,d+.256,.012],[.143,.043,.147],0xffc258,{rough:.51})
-   boots.egg([w,d+.285,.018],[.108,.113,.111],0x314c69)
-   boots.egg([w+.017*j,d+.183,.282],[.043,.011,.006],0xffdb83,{rot:[-.44,a,0],detail:9})
+   const a=.165*j,w=.182*j
+   const ankle=joint(base,'脚跟',w,0,0)
+   ankle.rotation.y=a
+   const boots=batch(ankle,'雨靴 · 沿条 · 铜扣')
+   const cut=(u,k)=>Math.sign(u)*pow(abs(u),k)
+   const levels=[
+    [-.015,.005,.009,.038,0x502c2c],[-.011,.127,.194,.044,0x502c2c],
+    [.003,.148,.216,.049,0x643328],[.024,.161,.228,.05,0x71402d],
+    [.038,.161,.228,.05,0x532e29],[.043,.164,.23,.05,0xa65423],
+    [.05,.166,.232,.05,0xffb542],[.058,.163,.229,.05,0xffcc6b],
+    [.064,.16,.226,.05,0xc86421],[.074,.161,.225,.05,0xdc721d],
+    [.107,.163,.222,.051,0xf69116],[.146,.156,.209,.052,0xf69b19],
+    [.174,.147,.186,.05,0xffab26],[.192,.134,.151,.035,0xf29424],
+    [.214,.132,.14,.005,0xde6e13],[.232,.13,.139,.003,0xc46011],
+    [.238,.141,.145,.003,0xe1831b],[.248,.148,.15,.003,0xffc749],
+    [.266,.146,.149,.003,0xffce69],[.274,.139,.145,.004,0xffb02a],
+    [.275,.122,.131,.004,0x884025],[.241,.096,.109,.004,0x613122]
+   ]
+   boots.lathe(levels.length-1,32,(i,t)=>{
+    const [h,rx,rz,z0]=levels[i],s=sin(t),c=cos(t)
+    const lift=.026*pow(max(0,c),6)*(1-smooth(.09,.22,h))
+    return [rx*cut(s,.88)*(1+.049*c),h+lift,z0+rz*cut(c,.88)]
+   },(i,a)=>tint(levels[i][4]).clone().multiplyScalar(.92+.10*cos(a)+.038*sin(3*a)),{rough:.55})
+   boots.egg([0,.287,.005],[.112,.137,.12],0x314c69,{skin:PILE})
+   boots.egg([.131*j,.202,.003],[.018,.039,.038],0x8c3b22,{detail:12})
+   boots.egg([.143*j,.204,.003],[.014,.031,.031],0xffcf68,{detail:12,rough:.39})
+   boots.line([[.006,.169,-.145],[.005,.255,-.164],[.004,.302,-.14],[.003,.263,-.119]],.019,0xad461f,{sides:7,steps:10})
+   boots.done()
+   feet.push(ankle)
   }
-  boots.done()
   const body=batch(upper,'绒毛与颈巾')
   body.egg([0,.214,-.009],[.347,.346,.277],(x,y,z)=>{
    const fur=mix(0x263e64,0x468db7,.29+.32*y+.12*z)
    const face=smooth(.61,.82,z-.32*y-.15*x*x)
    return fur.lerp(tint(0xf7cc9a),face*.91)
-  },{detail:36,shape:(p,x,y,z)=>{p.x*=1-.18*y;p.z*=1-.15*y}})
-  // Folded kerchief is pulled into a knot on one side rather than a bib.
-  body.egg([0,.403,.039],[.365,.109,.279],(x,y,z)=>mix(0x0b6259,0x5cc695,.5+.49*y),{rot:[-.08,0,.075],detail:24})
-  body.egg([0,.449,.045],[.348,.098,.279],(x,y)=>mix(0x238871,0x98d279,.4+.59*y),{rot:[-.02,0,-.084]})
-  body.egg([-.158,.358,.262],[.094,.081,.068],0x1b8b6d,{rot:[0,-.4,.15]})
-  body.egg([-.185,.257,.265],[.074,.134,.037],(x,y)=>mix(0x55b574,0x148168,.6+.36*y),{rot:[0,-.28,-.39],shape:(p,x,y,z)=>{p.x*=1+y*.47}})
-  body.egg([-.096,.278,.298],[.068,.127,.038],0x2ba173,{rot:[0,-.11,.52],shape:(p,x,y,z)=>{p.x*=1+y*.5}})
-  body.egg([-.164,.365,.329],[.035,.035,.014],0xffbd36,{rot:[0,-.35,0],detail:10,rough:.53})
+  },{detail:40,skin:PILE,shape:(p,x,y,z)=>{p.x*=1-.18*y;p.z*=1-.15*y}})
+  // A twisted double fold around the neck. The two tails gather under
+  // a small flower clasp, with a rolled edge and a broken running stitch.
+  const flax=0xffda81,pipe=0x88dec1,sea=0x168070
+  const rim=[
+   [.132,.118,.352,0x0e4b4f],[.314,.274,.317,0x0d5650],
+   [.352,.297,.319,0x14726a],[.36,.304,.326,0x74cca8],
+   [.364,.309,.331,0xd5edb0],[.365,.31,.336,0x479f7b],
+   [.368,.315,.351,0x1e947d],[.363,.312,.365,0x16796d],
+   [.35,.303,.38,0x15524d],[.362,.311,.39,0x178670],
+   [.369,.321,.403,0x49a982],[.363,.314,.431,0x328965],
+   [.348,.293,.454,0x235b50],[.188,.15,.46,0x135452]]
+  body.lathe(rim.length-1,56,(i,a,t)=>{
+   const [w,d,h]=rim[i],fall=.03*cos(a+.49)+.019*cos(2*a+.74+1.4*t)
+   return [sin(a)*w,h-fall,.026+d*cos(a)]
+  },(i,a)=>tint(rim[i][3]).clone().multiplyScalar(.79+.14*cos(a+.26)+.097*cos(3*a-1.5)),{skin:LINEN,rough:.88})
+  for(const j of [-1,1]){
+   function silk(t,x,h=0){
+    const w=(.047+.035*sin(PI*t))*(1-.91*smooth(.77,1,t))
+    const fold=.013*cos(4.8*x+.6*j+.84*t)*(1-t)+.009*x*x
+    return [-.143+j*t*(j<0?.089:.145)+w*x,.336-t*(j<0?.224:.188)+.029*x*j+.008*sin(6*t),
+     .3+.049*sin(PI*t)+fold+.043*x*max(0,-j)-.059*t*(j<0?1:.045)+h]
+   }
+   body.lathe(20,16,(i,a,t)=>silk(t,-sin(a),.018*cos(a)),(i,a,t)=>{
+    const c=mix(0x126d63,0x37b287,.28+.55*t+.196*cos(a))
+    return c.multiplyScalar((.91+.09*cos(5*sin(a)+.6*j+.84*t))*(.7+.3*smooth(.03,.49,t)))
+   },{skin:LINEN,rough:.93})
+   const thread=(t,r)=>silk(t,.84*j,r)
+   body.line(Array.from({length:13},(_,i)=>thread(.16+i*.066,.011)),.0038,pipe,{steps:15,sides:5})
+   for(let i=1;i<=5;i++){
+    const t=.2+i*.109
+    body.line([silk(t,.62*j,.016),silk(t+.027,.62*j,.016),silk(t+.053,.62*j,.016)],.0028,flax,{steps:3,sides:4})
+   }
+  }
+  body.egg([-.145,.323,.344],[.088,.071,.053],(x,y)=>mix(0x11665d,0x35ac7d,.46+.39*y+.17*x),{rot:[0,-.27,.3],skin:LINEN})
+  body.egg([-.145,.321,.389],[.05,.05,.017],0xb77833,{rot:[0,-.14,0],detail:16,rough:.46})
+  body.egg([-.148,.322,.397],[.046,.046,.017],0xffcb58,{rot:[0,-.14,0],detail:17,rough:.58})
+  for(let i=0;i<5;i++){
+   const a=TAU*i/5
+   body.egg([-.149+.022*sin(a),.321+.022*cos(a),.412+.003*sin(a)],[.009,.013,.004],0xfff0ad,{rot:[0,-.14,-a],detail:8})
+  }
+  body.egg([-.149,.322,.414],[.011,.011,.006],sea,{detail:10})
   body.done()
   const face=batch(head,'绒面 · 鼻尖 · 小雏菊')
-  const coatTop=0x5795bc,coatRoot=0x2b4e72
-  // A single continuous colour field curves under the eyes. This avoids
-  // floating cheek discs and keeps the muzzle soft in three-quarter views.
+  const coatTop=0x558eb0,coatRoot=0x223955
+  // The cream muzzle, chubby cheeks and brow are one continuous surface.
+  // Sampled again for mouth and whiskers so they stay on it in profile.
+  const sculpt=(p,x,y,z)=>{
+   const beak=exp(-((x/.41)**2+((y+.27)/.286)**2))
+   const brow=exp(-(((abs(x)-.44)/.222)**2+((y-.182)/.186)**2))
+   const cheek=exp(-(((abs(x)-.64)/.19)**2+((y+.175)/.252)**2))
+   p.x*=1-.106*y+.086*(1-y*y)
+   p.z+=max(z,0)*(.08*(1-y*y)+.274*beak+.049*cheek+.017*brow)-.06*y
+  }
+  const onFace=(a,b,d=0)=>{
+   const y=(b-.045)/.462,x=a/(.49*(1-.106*y+.086*(1-y*y)))
+   const z=Math.sqrt(max(0,1-x*x-y*y)),p=v(x,y,z)
+   sculpt(p,x,y,z);return [a,b,.005+.427*p.z+d]
+  }
   face.egg([0,.045,.005],[.49,.462,.427],(x,y,z)=>{
-   const base=mix(coatRoot,coatTop,.42+y*.66+z*.12)
-   const cream=smooth(.79,1.21,z-.63*y+.036*cos(x*5.7)-.035)
-   const color=base.lerp(mix(0xb8d6dc,0xffead2,.16+.55*z),cream)
-   color.lerp(tint(0xff9e7c),.59*exp(-((abs(x)-.63)**2/.037+(y+.17)**2/.025))*max(z,0))
+   const base=mix(coatRoot,coatTop,.44+y*.61+z*.15)
+   const cream=smooth(.838,1.124,z-.67*y-.007+.043*cos(x*8.7))
+   const color=base.lerp(mix(0xc5d7ce,0xffefd4,.29+.59*z),cream)
+   const blush=exp(-(((abs(x)-.62)/.179)**2+((y+.179)/.153)**2))
+   const eyes=exp(-(((abs(x)-.42)/.162)**2+((y-.097)/.221)**2))
+   const nose=exp(-((x/.29)**2+((y+.19)/.23)**2))
+   color.lerp(tint(0xff9571),.72*blush*max(z,0))
+   color.multiplyScalar(1-(.34*eyes+.33*nose)*max(z,0))
    return color
-  },{detail:72,shape:(p,x,y,z)=>{
-   p.x*=1-.116*y+.076*(1-y*y)
-   p.z+=.08*max(z,0)*(1-y*y)-.06*y
-  }})
-  // A tuft of swept hair with a soft point, tucked behind a field daisy.
+  },{detail:88,skin:PILE,rough:.94,shape:sculpt})
+  // Three tapered strands lean together, swept back by the same breeze
+  // that lifts the flower in the gardener's left hand.
   for(let j=0;j<3;j++){
-   face.egg([-.142+j*.096,.461+.022*sin(j*1.59),.053],[.09,.105-.012*j,.123],
-    mix(0x417ca1,0x77acc8,.35*j),{rot:[.01,0,-.856+j*.1],detail:17,shape:(p,x,y,z)=>{p.x*=1-.68*y;p.x+=.42*y*y}})
+   const u=j-1
+   face.lathe(12,14,(i,a,t)=>{
+    const w=.101*pow(max(.001,sin(PI*t)),.65)*(1.12-.6*t)
+    return [-.116+u*.082+.194*t*t+w*sin(a),
+     .408+(.227-.034*abs(u))*t-.042*t*t+.017*sin(t*3.48),
+     .072-.085*t-.057*u+.91*w*cos(a)]
+   },(i,a,t)=>mix(0x264e6e,0x6b9fb4,.25+.61*t-.11*sin(a)+.06*u),{skin:PILE})
   }
   face.blade([-.367,.26,.238],[-.509,.245,.202],[-.558,.338,.133],.054,0xadd55f,0x377659,.21,-.1)
   face.blade([-.374,.278,.255],[-.394,.403,.156],[-.36,.495,.129],.049,0xcde366,0x3d8a46,.24,.1)
   bloom(face,[-.375,.318,.251],.104,8,.28)
-  // Tapered snout and a berry-red, polished triangular nose. The muzzle
-  // remains visible in profile, so the head never becomes a teddy-bear disc.
-  face.egg([0,-.088,.389],[.257,.152,.161],(x,y,z)=>mix(0xc1cec9,0xffefd5,.46+y*.24+.34*z),{detail:32,shape:(p,x,y,z)=>{p.x*=1-.19*z;p.z+=.07*y}})
-  face.egg([0,-.011,.516],[.161,.127,.136],(x,y,z)=>mix(0x981d36,0xfa4336,.51+.52*y+.12*z-.17*x),
-    {detail:34,rough:.38,radiance:.13,shape:(p,x,y,z)=>{p.x*=1+.14*y;p.z+=.052*y}})
-  face.egg([-.057,.063,.612],[.037,.017,.008],0xffd5bd,{detail:12,rot:[-.49,-.38,.26],rough:.46,radiance:.24})
-  face.egg([-.108,.041,.597],[.011,.01,.007],0xffc0a4,{detail:7})
-  // A curved smile, including the cheeks, is a real arc along the snout.
-  face.line([[-.132,-.128,.519],[-.109,-.149,.521],[-.054,-.168,.523],[0,-.174,.524],[.057,-.169,.523],[.11,-.147,.52],[.132,-.128,.519]],.0092,0x3a2931,{steps:16})
+  face.egg([0,-.017,.56],[.146,.12,.127],(x,y,z)=>mix(0x9e1c33,0xfc4735,.44+.56*y+.21*z-.17*x),
+    {detail:46,rough:.397,radiance:.093,shape:(p,x,y,z)=>{p.x*=1+.22*y-.062*y*y;p.z+=.09*y}})
+  face.egg([-.049,.048,.667],[.028,.012,.006],0xffe0c6,{detail:14,rot:[-.5,-.35,.27],rough:.56,radiance:.29})
+  face.egg([-.089,.031,.658],[.006,.005,.005],0xffd0b2,{detail:9})
+  const smile=[]
+  for(let j=-8;j<=8;j++){
+   const u=j/8
+   smile.push(onFace(.133*u,-.176+.05*u*u+.004*u,.002))
+  }
+  face.line(smile,.0083,0x482e34,{steps:24,sides:8})
   for(const j of [-1,1]){
-   face.egg([j*.132,-.128,.519],[.0095,.0095,.0095],0x3a2931,{detail:7})
-   // Brow ends are deliberately rounded and tapered.
-   face.egg([j*.226,.227,.359],[.055,.015,.014],0x253350,{rot:[0,j*.41,-j*.16],detail:12})
+   face.egg(smile[j<0?0:16],[.009,.009,.009],0x482e34,{detail:10})
+   face.egg(onFace(j*.223,.228,.002),[.054,.014,.014],0x233044,
+    {rot:[-.29,j*.437,-j*.157],detail:16,skin:PILE,shape:(p,x,y)=>{p.y*=1-j*.41*x;p.y+=.25*(1-x*x)}})
+   // Three short strokes of warm colour sit in the nap, not flat discs.
+   for(let k=0;k<3;k++){
+    const a=.307+.03*k,b=-.049+.012*sin(k*2.2)-.006*k
+    face.egg(onFace(a*j,b,.0005),[.0067,.013,.0035],0xffb38c,{detail:8,rot:[.15,j*.55,-.43*j],skin:PILE})
+   }
   }
   face.done()
   const eyelids=batch(head,'眼神',[0,.097,0],false)
-  for(const j of [-1,1])eye(eyelids,j*.22,.092,.411,.086,j*.35)
+  for(const j of [-1,1])eye(eyelids,...onFace(j*.219,.092,.002),.086,j*.434)
   const eyes=eyelids.done()
   // One hand waves; the other holds a freshly picked buttercup.
   const arms=[]
   for(const j of [-1,1]){
    const hinge=joint(upper,'前爪',.262*j,.313,.012)
    const B=batch(hinge,j<0?'采花':'招手')
-   B.egg([.091*j,-.056,.024],[.108,.18,.119],(x,y)=>mix(0x294765,0x5b89ad,.6+y*.33),{rot:[-.05,0,j*.91]})
-   B.egg([.187*j,-.109,.064],[.124,.114,.097],(x,y,z)=>mix(0xb66d58,0xffc894,.61+.27*y+.19*z),{rot:[0,.13*j,j*.38]})
-   B.egg([.176*j,-.093,.155],[.062,.05,.022],0xe78e70,{rot:[0,.12*j,j*.4],detail:11})
-   for(let k=-1;k<=1;k++)B.egg([j*(.22+.039*k),-.178+.023*k,.091],[.026,.05,.026],0xffdfb4,{rot:[-.21,.15*j,j*(.31+.16*k)],detail:9})
+   B.egg([.091*j,-.056,.024],[.108,.18,.119],(x,y)=>mix(0x294765,0x5b89ad,.6+y*.33),{rot:[-.05,0,j*.91],skin:PILE})
+   B.egg([.187*j,-.109,.064],[.124,.114,.097],(x,y,z)=>mix(0xb66d58,0xffc894,.61+.27*y+.19*z),{rot:[0,.13*j,j*.38],detail:20,skin:PILE})
+   B.egg([.187*j,-.096,.155],[.054,.045,.016],(x,y)=>mix(0xd36b56,0xe59471,.57+.41*y),{rot:[0,.12*j,j*.4],detail:16})
+   for(let k=-1;k<=1;k++){
+    const u=.222+.048*k,h=-.177+.024*k+.008*k*k
+    B.egg([j*u,h,.098],[.037,.046,.043],0xf2ae7d,{rot:[0,.1*j,j*.38],detail:12,skin:PILE})
+    B.egg([j*u,h+.01,.134],[.017,.021,.01],0xd57461,{rot:[0,.13*j,j*.38],detail:10})
+    B.egg([j*(u+.014),h-.03,.101],[.017,.025,.017],0xffdeb2,{rot:[-.21,.15*j,j*.39],detail:10})
+   }
    B.egg([.11*j,-.125,.123],[.051,.067,.047],0xf4b080,{rot:[0,0,-j*.34]})
    if(j<0){
     B.line([[-.185,-.196,.121],[-.219,-.068,.134],[-.303,.011,.165],[-.357,.115,.19]],.011,0x4c8b3a,{steps:12})
@@ -229,7 +415,7 @@ export function init(env){
    }
    B.done();arms.push(hinge)
   }
-  return {x,y,z,base,upper,head,arms,eyes}
+  return {x,y,z,base,upper,head,arms,eyes,feet}
  }
  function makeBud(x,z,k,scale){
   const [top,foot]=[[0x83e9ee,0x087ea9],[0xffd069,0xed631e],[0xffadb6,0xd54c6d]][k]
@@ -242,16 +428,31 @@ export function init(env){
    const c=mix(foot,top,.51+.48*y+.07*z-.095*x)
    c.lerp(tint(0xf8faeb),.44*smooth(.51,1.045,z-y*.19))
    c.lerp(tint(0xff9783),.81*exp(-((abs(x)-.572)**2*61+(y+.118)**2*75))*max(z,0))
-   const edge=-.593+.021*cos(5*atan2(z,x)+.19)
-   const sepia=mix(0x7d442d,0xd39351,smooth(-1,edge,y))
-   return c.lerp(sepia,smooth(edge+.029,edge-.025,y))
+   return c.multiplyScalar(1-.22*smooth(-.36,-.65,y))
   },{detail:k?40:56,shape:(p,x,y,z)=>{
-   p.x*=1-.13*y;p.z*=1-.12*y
-   p.y+=.087*y*y*y+.036*x*y
-  },rough:.58,radiance:.13})
+   const tuck=smooth(-.29,-.64,y)
+   p.x*=(1-.13*y)*(1-.12*tuck);p.z*=(1-.12*y)*(1-.12*tuck)
+   p.y+=.087*y*y*y+.036*x*y+.024*tuck
+  },rough:.64,radiance:.104,skin:DEW})
+  // Fluted seed cup follows the germinating seed's shape; a narrow,
+  // scalloped lip overlaps the germ and rounds down to a walnut foot.
+  const rings=[
+   [-.298,.001,.001,0x6b3728],[-.273,.148,.137,0x884a2d],
+   [-.23,.223,.201,0x995b36],[-.19,.27,.244,0xb77243],
+   [-.164,.29,.261,0x92532a],[-.16,.298,.269,0xc98d47],
+   [-.154,.302,.272,0xdfa653],[-.145,.302,.272,0xfac16d],
+   [-.14,.28,.251,0x92532a]
+  ]
+  B.lathe(rings.length-1,48,(i,a,t)=>{
+   const [h,x,z]=rings[i],scallop=cos(8*a+.31)
+   return [x*sin(a)*(1+.015*scallop),h+.009*scallop*t+.004*sin(a),z*cos(a)*(1+.015*scallop)]
+  },(i,a)=>tint(rings[i][3]).clone().multiplyScalar(.887+.093*cos(8*a+.31)+.041*sin(24*a+.26)),{rough:.69})
   B.line([[-.041,.01,.298],[-.021,-.014,.302],[.002,-.018,.303],[.023,-.012,.302],[.041,.01,.298]],.0069,0x493035,{steps:10})
   for(const j of [-1,1])B.egg([j*.041,.011,.298],[.007,.007,.007],0x493035,{detail:7})
-  B.egg([0,.255,0],[.081,.052,.074],0x6e9f45,{rot:[0,0,.1]})
+  for(let i=0;i<5;i++){
+   const a=TAU*i/5
+   B.egg([.039*sin(a),.294,.039*cos(a)],[.028,.012,.047],(x,y)=>mix(0x418e55,0x8aba38,.44+.53*y),{rot:[.11,a,0],detail:11})
+  }
   B.done()
   const iris=batch(sprout,'眨眼',[0,.052,0],false)
   for(let j of [-1,1])eye(iris,j*.108,.054,.267,.044,j*.28)
@@ -262,6 +463,9 @@ export function init(env){
   leaves.blade([.006,.362,0],[.148,.546,-.052],[.318,.404,.072],.085,0xcdeb5f,0x278346,.26,.70)
   leaves.blade([.015,.337,-.004],[.093,.523,-.118],[.063,.675,-.033],.079,0xc4eb44,0x318839,.34,.18)
 
+  // A tiny drop hangs on the folded edge rather than above the crown.
+  leaves.egg([-.225,.552,.017],[.023,.02,.021],(x,y)=>mix(0x4a9e72,0xeaffc3,.57+.47*y),{detail:12,rough:.25,radiance:.14})
+  leaves.egg([-.232,.561,.032],[.006,.004,.004],0xfffdd8,{detail:8,radiance:.44})
   const crown=leaves.done()
   return {x,z,base,sprout,eyes,crown,k,scale}
  }
@@ -270,9 +474,9 @@ export function init(env){
  // Contact gradients are sampled on the actual uneven trail. They retain
  // weight on devices where moving shadows are disabled.
  function contact(x,z,r,darkness){
-  const R=15,G=5,P=[],C=[],I=[],pivot=ground(x,z)
+  const R=24,G=7,P=[],C=[],I=[],pivot=ground(x,z)
   for(let i=0;i<=G;i++){
-   const t=i/G,a=pow(1-t,1.42)
+   const t=i/G,a=pow(1-t,1.17)
    for(let j=0;j<R;j++){
     const th=j*TAU/R,u=cos(th)*r*t,w=sin(th)*r*t*.76
     P.push(u,ground(x+u,z+w)-pivot+.022,w)
@@ -289,8 +493,8 @@ export function init(env){
   const mat=new T.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-.9})
   const mesh=new T.Mesh(geo,mat);mesh.position.set(x,pivot,z);mesh.name='贴地影子';root.add(mesh);return mesh
  }
- const shade=contact(mole.x,mole.z,.63,.64)
- for(const b of followers)b.shadow=contact(b.x,b.z,.46*b.scale,.47)
+ const shade=contact(mole.x,mole.z,.624,.72)
+ for(const b of followers)b.shadow=contact(b.x,b.z,.47*b.scale,.65)
  let follows=false,eventTime=-99,last=0,wasClose=false,treeTime=-99,treeNear=false
  function call(){
   follows=!follows;eventTime=last
@@ -307,13 +511,24 @@ export function init(env){
   if(treeDist<5.1&&!treeNear){treeTime=t;if(follows)toast?.('两颗小芽从树根旁探出了头。',2450)}
   treeNear=treeDist<5.1
   shade.visible=mole.base.visible=dist<36
-  const recent=max(0,1-(t-eventTime)/1.85)
+  const recent=clamp(1-(t-eventTime)/1.85)
   const greeting=sin(PI*recent)**.5
   if(mole.base.visible){
    const u=clamp(1-(dist-2.45)/5.4)
    const gaze=atan2(dx,dz)
    const heading=turn(-.321,gaze,u)
    mole.base.rotation.y=turn(mole.base.rotation.y,heading,1-exp(-delta*3.98))
+   // Read both foot centres and the fore/aft slope. They do not hover
+   // above the path, even when the visitor circles around the character.
+   const a=mole.base.rotation.y,c=cos(a),s=sin(a)
+   for(const ankle of mole.feet){
+    const x=mole.x+ankle.position.x*c,z=mole.z-ankle.position.x*s
+    ankle.position.y=ground(x,z)-mole.y+.002
+    const r=a+ankle.rotation.y,dx=sin(r)*.135,dz=cos(r)*.135
+    ankle.rotation.order='YXZ'
+    ankle.rotation.x=atan2(ground(x-dx,z-dz)-ground(x+dx,z+dz),.27)
+    ankle.rotation.z=atan2(ground(x+dz,z-dx)-ground(x-dz,z+dx),.27)
+   }
    const lift=sin(t*2.28)*.006
    mole.upper.position.y=.279+lift+.021*greeting
    mole.upper.rotation.z=.018*sin(t*1.2)-.025*greeting

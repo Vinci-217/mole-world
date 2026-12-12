@@ -1,6 +1,6 @@
 // Wild botanical drifts. All profiles, petals and insect wings are geometry;
 // this scene makes no texture request and has no camera-facing flower cards.
-import { waterDistance } from './layout.js'
+import { waterDistance,bridges,river,breadth } from './layout.js'
 
 const {sin,cos,PI,abs,sqrt,min,max,pow,floor,hypot,exp}=Math, TAU=2*PI
 function random(seed){
@@ -374,14 +374,18 @@ function habitat(x,z){
 function scatter(env){
  const {ground,path,clear}=env,rnd=random(673),r=(a,b)=>mix(a,b,rnd())
  const groups=new Map(),heroes=[],perch=[]
- const size=5
+ const size=5,decks=bridges.map(([,z])=>[river(z),z,breadth(z)+2.87])
  function plant(id,x,z,s,a=TAU*rnd(),lit=.84+rnd()*.27){
+  // The curved footpath is narrower than a bridge. Keep blades clear of
+  // the actual outer planks, preserving the same seed for the next plant.
+  const shift=rnd(),sub=rnd()
+  if(id<8&&x<0&&decks.some(([u,w,r])=>abs(z-w)<1.81&&abs(x-u)<r))return
   const q=floor(x/size),b=floor(z/size),key=(q+20)*50+b+20
   let cluster=groups.get(key)
   if(!cluster)groups.set(key,cluster={x:(q+.5)*size,z:(b+.5)*size,lo:999,hi:-999,items:[]})
   const y=ground(x,z)
   cluster.lo=min(cluster.lo,y);cluster.hi=max(cluster.hi,y+s)
-  const v={id,x,y,z,s,c:s*cos(a),d:s*sin(a),light:lit,shift:rnd(),sub:rnd()}
+  const v={id,x,y,z,s,c:s*cos(a),d:s*sin(a),light:lit,shift,sub}
   cluster.items.push(v)
   return v
  }

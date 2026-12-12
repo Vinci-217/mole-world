@@ -1,16 +1,18 @@
 import * as T from 'three'
+import {lens} from './lantern-light.js'
 import {ground,wet,path,clear,block,blocks,clamp,lerp,trails} from './layout.js'
 import {init as terrain} from './terrain.js'
 import {init as orchard} from './orchard.js'
 import {init as landmarks} from './landmarks.js'
 import {init as flora} from './flora.js'
 import {init as characters} from './characters.js'
+import {init as fieldFX} from './field-fx.js'
 import {init as music} from './music.js'
 
 const $=s=>document.querySelector(s), body=document.body,canvas=$('#world'),dialog=$('#guidebook')
 const {sin,cos,PI,exp,abs,min,max,hypot,atan2}=Math
 const mobile=matchMedia('(any-pointer:coarse)').matches,reduced=matchMedia('(prefers-reduced-motion:reduce)').matches
-const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,preserveDrawingBuffer:true,powerPreference:'high-performance'})
+const renderer=new T.WebGLRenderer({canvas,antialias:false,alpha:false,preserveDrawingBuffer:true,powerPreference:'high-performance'})
 renderer.outputColorSpace=T.SRGBColorSpace
 renderer.shadowMap.enabled=true
 renderer.shadowMap.type=T.PCFSoftShadowMap
@@ -22,27 +24,36 @@ sunLight.castShadow=true;sunLight.position.set(-36,50,20)
 Object.assign(sunLight.shadow.camera,{left:-66,right:66,top:64,bottom:-64,near:.5,far:210})
 sunLight.shadow.camera.updateProjectionMatrix()
 sunLight.shadow.mapSize.setScalar(mobile?1536:2048)
-sunLight.shadow.bias=-.00018;sunLight.shadow.normalBias=.046
+sunLight.shadow.bias=-.00012;sunLight.shadow.normalBias=.028
 sunLight.shadow.autoUpdate=false;sunLight.shadow.needsUpdate=true
-scene.add(sunLight,skyLight,sunLight.target)
+// A diffuse bounce off the path fills front-facing cloth and wood while
+// the directional key catches the sunward edges. It casts no extra shadow.
+const bounce=new T.DirectionalLight(0xffefd7,.86)
+bounce.position.set(-22,29,54)
+scene.add(sunLight,skyLight,sunLight.target,bounce)
 scene.fog=new T.FogExp2(0xc4e6e4,.012)
 const getParam=k=>new URL(location.href).searchParams.get(k)
 const clocks=['dawn','day','dusk','night'],timeLabels=['清晨','晴昼','晚霞','星夜']
 const palette=[
  // zenith, horizon, distant hills, fog, sunlight, dome, earth, direct, ambient, daylight, night, sunset, density
- [0x74b8dd,0xffe9c2,0x6e9c98,0xf0e5c9,0xffd99e,0xc9e8ff,0xe6a99c,1.87,1.31,.83,.07,.235,.0161],
- [0x218cca,0xe0f6e7,0x518d92,0xc9eae2,0xfff1cb,0xddefff,0xffe1a8,2.02,1.73,1,0,0,.0123],
- [0x605fa4,0xffcb91,0x7b657a,0xf8c18b,0xffac64,0xffc49e,0xe58368,2.03,1.58,.66,.23,1,.0136],
- [0x10224c,0x6687af,0x0c3554,0x214165,0x96c8ff,0x8cabff,0x82a4c9,1.04,.82,.075,1,0,.0147]
+ [0x4189bd,0xffe5b7,0x4d7d8a,0xabbab1,0xffd185,0xcbe7ff,0xffe2bf,3.08,1.34,.84,.064,.175,.0153,.84],
+ [0x1e88c9,0xe7f6ee,0x27697a,0x8fbac1,0xffedc3,0xc7ebff,0xffe3b6,3.25,1.26,1,0,0,.0118,.89],
+ [0x45448e,0xffbb76,0x4d496f,0xb89582,0xffa651,0xd4d5ff,0xe9a590,3.52,1.27,.69,.154,1,.0146,.85],
+ [0x061037,0x526fa1,0x09244a,0x18355e,0x9fc4ff,0x86bcff,0x679bd6,1.31,.61,.075,1,0,.0142,.29]
 ]
-const light={sky:new T.Color(),haze:new T.Color(),ridge:new T.Color(),sun:1,night:0,dusk:0}
+const light={sky:new T.Color(),haze:new T.Color(),ridge:new T.Color(),source:new T.Vector3(),sun:1,night:0,dusk:0}
 const colors=[light.sky,light.haze,light.ridge,scene.fog.color,sunLight.color,skyLight.color,skyLight.groundColor]
 const clockPal=palette.map(row=>row.map((x,i)=>i<7?new T.Color(x):x))
 let clock=max(0,clocks.indexOf(getParam('phase')||'day')),phase=clocks[clock],cycle=(getParam('cycle')==='1'),cycleElapsed=0
-const sunPositions=[[-71,33,-14],[-36,50,20],[68,30,-25],[25,56,44]]
+const sunPositions=[[-.133,.236,-.95],[-.253,.319,-.937],[.029,.243,-.958],[.171,.321,-.91]].map(v=>new T.Vector3(...v).normalize())
 function showClock(){
  // Freeze the new shadow once per phase; don't rebuild a 2048² map while walking.
- sunLight.position.set(...sunPositions[clock])
+ light.source.copy(sunPositions[clock])
+ // Low sun on the dome, elevated key over the valley so wide hills do
+ // not shadow the full walking route. Their horizontal bearings agree.
+ sunLight.position.copy(light.source)
+ sunLight.position.y=[.56,.939,.535,.764][clock]
+ sunLight.position.setLength(109)
  sunLight.shadow.needsUpdate=true
  phase=clocks[clock];body.dataset.phase=phase
  $('#time span').textContent=timeLabels[clock]
@@ -60,6 +71,7 @@ function tickClock(amt){
  sunLight.intensity=lerp(sunLight.intensity,row[7],amt);skyLight.intensity=lerp(skyLight.intensity,row[8],amt)
  light.sun=lerp(light.sun,row[9],amt);light.night=lerp(light.night,row[10],amt);light.dusk=lerp(light.dusk,row[11],amt)
  scene.fog.density=lerp(scene.fog.density,row[12],amt)
+ bounce.intensity=lerp(bounce.intensity,row[13],amt)
 }
 showClock();tickClock(1)
 const player={x:0,z:24,y:ground(0,24),yaw:0,pitch:-.046,moving:false,speed:0}
@@ -101,7 +113,8 @@ function look(dt){
 const sights=[]
 function near(x,z,y,label,callback){const item={x,z,y,label,callback};sights.push(item);return item}
 const env={T,scene,camera,renderer,ground,wet,path,clear,block,player,light,toast,near,watch,enter,sunLight,skyLight,mobile,reduced}
-const modules=[terrain,orchard,landmarks,flora,characters,music].map(fn=>fn(env)).filter(Boolean).map(mod=>typeof mod==='function'?mod:mod.update?.bind(mod)).filter(Boolean)
+const modules=[terrain,orchard,landmarks,flora,characters,fieldFX,music].map(fn=>fn(env)).filter(Boolean).map(mod=>typeof mod==='function'?mod:mod.update?.bind(mod)).filter(Boolean)
+const finish=lens(env)
 const spots=[
  ['entry','花种坡',0,24,-.016,-.046],['vine','花藤门',-4.28,10.43,.05,.222],
  ['chime','风铃小屋',11.6,-4.86,.047,.358],['tree','许愿树',-19.88,-4.75,-.006,.079],
@@ -290,13 +303,13 @@ function movement(dt){
 }
 let width=0,height=0,currentRes=1
 function resize(){
- width=innerWidth;height=innerHeight
+ width=max(1,innerWidth);height=max(1,innerHeight)
  camera.aspect=width/height
- renderer.setPixelRatio(min(1.75,devicePixelRatio,sqrtArea())*currentRes)
- renderer.setSize(width,height,false)
+ renderer.setDrawingBufferSize(width,height,min(1.75,devicePixelRatio,sqrtArea())*currentRes)
+ finish.resize()
  camera.updateProjectionMatrix()
 }
-function sqrtArea(){return Math.sqrt((mobile?1500000:2400000)/(innerWidth*innerHeight))}
+function sqrtArea(){return Math.sqrt((mobile?1160000:1940000)/(width*height))}
 function positionCamera(){
  const wide=camera.aspect
  if(mode==='aerial'){
@@ -316,6 +329,13 @@ function positionCamera(){
 resize();addEventListener('resize',resize)
 const hash=location.hash.slice(1).split('/')[0]
 jump(max(0,spots.findIndex(([id])=>id===hash)),false)
+// Optional deep link, not a forced cut. The map and shortcut still
+// face directly over the boards; movement and drag stay fully live.
+if(hash==='stream'&&getParam('look')==='river'){
+ player.x=-22.4;player.z=23.83;player.y=ground(player.x,player.z)
+ player.yaw=camera.aspect<.84?-.53:-.677
+ player.pitch=-.192
+}
 if(getParam('view')==='aerial')changeMode(true)
 if(!$('#music').hidden){
  const note=$('#audioHint')
@@ -339,7 +359,7 @@ function render(now){
  movement(dt);positionCamera();updateProximity()
  const frame={t,dt,sun:light.sun,night:light.night,phase,wind:.84+.24*sin(t*.45),player,camera,light}
  for(const update of modules)update(frame)
- renderer.render(scene,camera)
+ finish.draw()
  if(first){
   first=false;body.dataset.ready='meadow';$('#load').style.opacity=0
   setTimeout(()=>{if(!lost)$('#load').hidden=true},660)

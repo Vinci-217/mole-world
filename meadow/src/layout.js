@@ -29,10 +29,23 @@ export function baseLand(x,z){
  const rim=-.56+.73*smooth(-1.95,0,west)+max(0,west)*.24
  return lerp(rim,h,smooth(.18,7.7,west))
 }
+// The south crossing shares a single camber between the walking surface
+// and its individually fitted boards. Both ends inherit the real crossfall
+// of the bank, including where a walker approaches one side of the deck.
+const creekX=river(24),creekR=breadth(24)+2.64
+const westBank=baseLand(creekX-creekR,24),eastBank=baseLand(creekX+creekR,24)
+export function creekDeck(x,z=24){
+ const t=clamp((x-creekX+creekR)/(2*creekR),0,1)
+ const arc=lerp(westBank,eastBank,t)+.338*4*t*(1-t)
+ if(t<.16)return arc+(baseLand(creekX-creekR,z)-westBank)*smooth(.16,0,t)
+ if(t>.84)return arc+(baseLand(creekX+creekR,z)-eastBank)*smooth(.84,1,t)
+ return arc
+}
 export function ground(x,z){
  const h=baseLand(x,z)
  if(!onBridge(x,z))return h
  const b=bridges.find(([,v])=>abs(z-v)<1.29)[1]
+ if(b===24)return creekDeck(x,z)
  const w=breadth(b),d=abs(x-river(b))
  return max(h,baseLand(x,b),1.03-.85*smooth(w*.48,w+2.6,d))
 }
