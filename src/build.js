@@ -1,5 +1,12 @@
-const fs=require('fs'),read=n=>fs.readFileSync(n,'utf8')
-const files=['garden','props','places','outpost','academy','lake','surround','archive','walk']
-const code=files.map(f=>read(f+'.js')).join('\n').replace('__SHOTS__',()=>JSON.stringify(Array.from({length:9},(_,i)=>'data:image/jpeg;base64,'+fs.readFileSync(i+'.jpg').toString('base64'))))
-const bundle=require('esbuild').buildSync({stdin:{contents:code,resolveDir:__dirname},bundle:true,minify:true,write:false}).outputFiles[0].text
-fs.writeFileSync(process.argv[2]||'../../output/walk/index.html',read('index.html').replace('__FONT__',fs.readFileSync('title.ttf').toString('base64')).replace('__BUNDLE__',()=>bundle).replace('__MUSIC__',()=>fs.readFileSync('bloom.mp3').toString('base64')).replace('__LICENSE__',()=>read('Three-LICENSE.txt')+'\n'+read('OFL.txt')))
+const fs=require('node:fs'),path=require('node:path'),esbuild=require('esbuild')
+const result=esbuild.buildSync({
+ absWorkingDir:__dirname,entryPoints:['main.js'],format:'iife',minify:true,
+ bundle:true,write:false,legalComments:'none',target:['chrome99','safari16','firefox110']
+})
+const shell=fs.readFileSync(path.join(__dirname,'index.html'),'utf8')
+const license=fs.readFileSync(path.join(__dirname,'Three-LICENSE.txt'),'utf8')
+const script='/*! Three.js\n'+license+' */\n'+result.outputFiles[0].text.replace(/<\/script/gi,'<\\/script')
+const out=shell.replace('/* ATELIER */',()=>script)
+const file=process.argv[2]||path.join(__dirname,'../index.html')
+fs.writeFileSync(file,out)
+console.log(path.basename(file),'·',Buffer.byteLength(out),'bytes')
