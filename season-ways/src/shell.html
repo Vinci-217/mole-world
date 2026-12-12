@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2b1c26">
+<title>枫叶树林 · 雨后余晖</title>
+<style>
+@font-face{font-family:Brush;src:url(data:font/ttf;base64,/* BRUSH */) format('truetype');font-display:swap}
+:root{color-scheme:dark;--ink:#fff6de;--soft:#ffdb96;--pad:min(4vw,50px);--bottom:max(20px,env(safe-area-inset-bottom));--top:max(24px,env(safe-area-inset-top))}
+*{margin:0;box-sizing:border-box}
+html,body{overflow:hidden;overscroll-behavior:none;position:fixed;inset:0;background:#261926;color:var(--ink);user-select:none;touch-action:none;-webkit-user-select:none;-webkit-touch-callout:none;font-family:"Songti SC","Noto Serif CJK SC","Source Han Serif SC",STSong,serif}
+body{font-size:15px;letter-spacing:.1em}
+button{appearance:none;border:none;color:inherit;background:none;font:inherit;letter-spacing:inherit;cursor:pointer;touch-action:manipulation;padding:0;-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:1px solid var(--soft);outline-offset:4px}
+button[aria-pressed=true],button[aria-expanded=true]{color:var(--soft)}
+[hidden]{display:none!important}
+#world,#veil,#boot,#fade{position:absolute;inset:0;width:100%;height:100%}
+#world{display:block;outline:0;cursor:grab}
+#world:active{cursor:grabbing}
+#boot,#fade{display:grid;place-content:center;gap:23px;background:radial-gradient(ellipse at 50% 28%,#88402f,#2c1928 72%);color:#fff0d1;text-align:center;z-index:5}
+#boot b,#fade b{font:clamp(34px,6vw,65px)/1.15 Brush,serif;letter-spacing:.15em}
+#boot small{white-space:pre-line;line-height:1.85;font-size:14px}
+#boot button{border:1px solid #ffeca966;padding:9px 24px;margin:auto}
+#veil{z-index:1;pointer-events:none;background:linear-gradient(to bottom,rgba(14,9,24,.25),transparent 19%,transparent 74%,rgba(11,8,23,.31))}
+#veil,#title,#dock,#walkBar,#hint,#pad,#note{transition:opacity .7s}
+#title,#dock,#walkBar,#hint,#pad,#note,#helpText,#views{position:absolute;z-index:2;text-shadow:0 1px 6px #190e22be,0 1px 15px #1c10249c}
+#title{left:var(--pad);top:var(--top);pointer-events:none}
+h1{font:clamp(33px,3.4vw,58px)/1.05 Brush,"Songti SC",serif;letter-spacing:.075em;display:flex;align-items:center;gap:10px}
+#seal{width:.63em;height:.78em;background:#b22f1e;display:grid;place-items:center;border-radius:3px;box-shadow:0 0 0 1px #ffdaa988 inset,0 2px 10px #31091851;transform:rotate(2deg)}
+#seal svg{width:.53em;height:.63em;stroke-width:1.1}
+#subtitle{display:flex;align-items:center;gap:12px;padding:9px 0 0 4px;font-size:clamp(12px,1.05vw,16px);letter-spacing:.26em;color:#fff3da}
+#subtitle:before{content:"";background:currentColor;width:32px;height:1px;opacity:.8}
+#dock,#walkBar{right:var(--pad);display:flex;align-items:center;gap:9px}
+#dock{top:var(--top)}#walkBar{bottom:var(--bottom);gap:12px}
+.ico,.cmd,#pad{display:flex;align-items:center;justify-content:center;border:1px solid #fff3d656;background:linear-gradient(130deg,#34212b8c,#24132975);box-shadow:0 2px 12px #1c0c1c21;backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);transition:background .2s,color .2s,opacity .2s}
+.ico{width:42px;height:42px;border-radius:50%}
+svg{display:block;width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.cmd{height:45px;gap:10px;padding:0 20px;letter-spacing:.14em;font-size:14px;border-radius:28px}
+#walk{background:linear-gradient(113deg,#793625b5,#3f2133b5);border-color:#ffdfada1}
+#walk[aria-pressed=true]{background:#763620ce;color:#fff6d8}
+@media (hover:hover){button:hover,#walk:hover{background:#6f3932c9;color:#fff2c9}}
+#hint{left:var(--pad);bottom:calc(var(--bottom) + 11px);font:13px/1.8 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft Yahei",sans-serif;letter-spacing:.04em;pointer-events:none}
+#pad{display:none;bottom:calc(var(--bottom) + 2px);left:calc(var(--pad) + 6px);width:105px;height:105px;border-radius:50%;background:#3a223928;touch-action:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+#joy{width:39%;height:39%;border:1px solid #fff4dcaa;background:#fff1cb55;box-shadow:0 3px 13px #160e1a28;border-radius:50%}
+#pad:before{content:"";width:7px;height:7px;border:solid #fff4dfc4;border-width:1px 0 0 1px;transform:rotate(45deg);position:absolute;top:10px}
+#note{bottom:calc(var(--bottom) + 66px);left:50%;transform:translateX(-50%);max-width:78vw;text-align:center;text-wrap:balance;pointer-events:none;background:#25162fcc;border:1px solid #fff7dc30;padding:11px 18px;line-height:1.45;border-radius:16px;font-size:14px}
+#helpText,#views{right:var(--pad);background:#24172ade;border:1px solid #ffeec644;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:17px;padding:19px;z-index:3;max-height:70dvh;overflow:auto;touch-action:pan-y}
+#helpText{top:calc(var(--top) + 56px);line-height:2;white-space:pre-line;max-width:92vw;font:14px/2 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;letter-spacing:.035em}
+#views{bottom:calc(var(--bottom) + 57px);padding:8px;min-width:204px}
+#views button{display:flex;align-items:center;gap:20px;text-align:left;letter-spacing:.2em;width:100%;padding:13px 15px;border-radius:10px}
+#views button:before{content:attr(data-num);font:italic 14px/1 Georgia,serif;letter-spacing:.04em;color:var(--soft)}
+#views button[aria-current=true]{background:#fff0ba19;color:var(--soft)}
+#views button[aria-current=true]:after{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;margin-left:auto}
+body.quiet #hint{opacity:0}
+body.clean .hud{display:none!important}
+body.clean #world{cursor:none}
+@media(max-width:820px),(pointer:coarse){
+ :root{--pad:max(15px,env(safe-area-inset-left));--bottom:max(18px,env(safe-area-inset-bottom));--top:max(19px,env(safe-area-inset-top))}
+ #pad{display:flex}#hint{display:none}
+ #title{top:calc(var(--top) + 3px)}h1{font-size:31px;gap:5px}
+ #subtitle{font-size:12px;gap:7px;padding:7px 0 0 2px;letter-spacing:.19em}#subtitle:before{width:16px}
+ .ico{width:38px;height:38px}svg{width:19px;height:19px}#dock{gap:6px}
+ .cmd{height:43px;gap:6px;padding:0 14px;font-size:14px}#walkBar{gap:8px}
+ #note{bottom:calc(var(--bottom) + 125px);width:max-content}
+ #clean{display:none}
+}
+@media(max-width:390px){h1{font-size:27px}#dock{gap:4px}.ico{width:36px;height:36px}.cmd{padding:0 12px}#pad{width:96px;height:96px;left:var(--pad)}}
+@media(max-width:342px){h1{font-size:24px}.cmd{font-size:13px;padding:0 10px}#pad{width:85px;height:85px}}
+@media(max-height:485px){:root{--top:13px;--bottom:13px}#pad{width:89px;height:89px}#note{bottom:var(--bottom);max-width:42vw}#views,#helpText{max-height:calc(100dvh - 135px);padding:6px}#helpText{padding:13px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<canvas id="world" tabindex="0" role="application" aria-label="枫叶树林，拖动环顾，按 G 沿路漫步"></canvas>
+<div id="veil" class="hud"></div>
+<header id="title" class="hud">
+ <h1><span id="name">枫叶树林</span><span id="seal"><svg viewBox="0 0 24 30" aria-hidden="true"><path d="M12 27l1-11m-1 5-7 1 2-3-6-4 3-1-2-5 6 3-1-7 3 2 3-6 2 7 3-2-1 7 6-2-2 5 2 1-6 3 1 3-6-2Z"/></svg></span></h1>
+ <div id="subtitle">雨后余晖</div>
+</header>
+<nav id="dock" class="hud" aria-label="观景工具">
+ <button id="home" aria-label="回到入口" title="回到入口 · R" class="ico"><svg viewBox="0 0 24 24"><path d="m2.6 11.2 9.4-8 9.4 8M5.5 9v10a1 1 0 0 0 1 1h3.6v-6.4h3.8V20h3.6a1 1 0 0 0 1-1V9"/></svg></button>
+ <button id="photo" aria-label="保存无界面照片" title="保存无界面照片 · P" class="ico"><svg viewBox="0 0 24 24"><path d="M3.5 6.6H7l1.9-2.7H15l1.9 2.7h3.6c1 0 1.6.8 1.6 1.7v10c0 1-.7 1.7-1.6 1.7h-17c-1 0-1.6-.7-1.6-1.7v-10c0-.9.6-1.7 1.6-1.7Z"/><circle cx="12" cy="13" r="4.2"/><path d="M18.5 9.5h.5"/></svg></button>
+ <button id="clean" aria-label="隐藏界面" title="隐藏界面 · V" class="ico"><svg viewBox="0 0 24 24"><path d="M3 9V4h5M16 4h5v5M21 15v5h-5M8 20H3v-5M7 13q5-6 10 0M12 12v.1"/></svg></button>
+ <button id="help" aria-label="操作说明" title="操作说明 · H" class="ico" aria-expanded="false" aria-controls="helpText"><svg viewBox="0 0 24 24"><path d="M8.5 8.3a3.65 3.65 0 1 1 5.9 2.85C12.9 12.1 12 12.9 12 14.8M12 18.8v.1" stroke-width="1.9"/></svg></button>
+</nav>
+<div class="hud" id="helpText" role="note" hidden></div>
+<div class="hud" id="pad" aria-label="拖动摇杆行走"><div id="joy"></div></div>
+<div class="hud" id="hint">W A S D　行走　 ·　拖动环顾　 ·　G　沿路漫步</div>
+<nav id="walkBar" class="hud" aria-label="漫步和取景">
+ <button id="viewButton" class="cmd" aria-controls="views" aria-expanded="false"><svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="m3 16 5.2-5 4.3 4.4 2.9-2.8 5.6 4.8"/><circle cx="15.6" cy="9" r="1.3"/></svg>取景</button>
+ <button id="walk" class="cmd" title="沿小径漫步 · G" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4.2 14.4C2.7 10 3 5.7 5 4.7c2.8-1.3 5.9 2.6 5.5 6L10 14l-5.8.4ZM4.5 17.1l5.3-.3c.2 4.7-5.1 5.4-5.3.3ZM14 10.2l-.7-3C13 4 16 1.4 18.1 2c2.7.9 2.9 5 1.1 8.9l-5.2-.7ZM14 13l4.7.7c-.6 4.2-5.4 3.3-4.7-.7Z"/></svg><span>漫步</span></button>
+</nav>
+<div id="views" class="hud" role="group" aria-label="选择取景地点" hidden></div>
+<div id="note" class="hud" role="status" aria-live="polite" hidden></div>
+<div id="boot"><b>枫叶树林</b><small>雨后余晖</small></div>
+<div id="fade" hidden><b></b></div>
+<script>/* WORLD */</script>
+</body>
+</html>
