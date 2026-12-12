@@ -53,6 +53,31 @@ export function trail(x,z){
  }
  return Math.sqrt(d)
 }
+// Short gravel turn-off from the bridge route to the front steps.
+export const spurPosts=[[-8.5,-10.6],[-12,-10.3],[-16.1,-11.39],[-19.2,-14.8],[-21.8,-17.7],[-21.9,-21.6]]
+function spurSegments(){
+ // Two rounds of corner-cutting preserve endpoints while softening bends.
+ let p=spurPosts
+ for(let n=0;n<2;n++){
+  const next=[p[0]]
+  for(let i=1;i<p.length;i++){
+   const a=p[i-1],b=p[i]
+   next.push([mix(a[0],b[0],.22),mix(a[1],b[1],.22)],[mix(a[0],b[0],.78),mix(a[1],b[1],.78)])
+  }
+  next.push(p.at(-1));p=next
+ }
+ return p.slice(1).map(([x,z],i)=>{const [a,b]=p[i],dx=x-a,dz=z-b;return {a,b,dx,dz,inv:1/(dx*dx+dz*dz)}})
+}
+const spur=spurSegments()
+export function manorSpur(x,z){
+ if(x<-25||x>-5||z<-25||z>-7)return 6
+ let near=36
+ for(const {a,b,dx,dz,inv} of spur){
+  const u=x-a,v=z-b,t=clamp((u*dx+v*dz)*inv)
+  near=Math.min(near,(u-t*dx)**2+(v-t*dz)**2)
+ }
+ return Math.sqrt(near)
+}
 export function river(x){
  const u=x+9
  return (3.55*Math.sin(u*.073)+1.33*Math.sin(u*.11)+.48*Math.sin(u*.29))*smooth(1.7,13,Math.abs(u))
@@ -112,6 +137,6 @@ export function createLayout(){
   }
   return true
  }
- return {ground,land,edge,river,breadth,wet,bridgeY,trail,points,at,ribbon,length,clear,block,near,shade,shades,obstacles,hotspots,walkable}
+ return {ground,land,edge,manorSpur,river,breadth,wet,bridgeY,trail,points,at,ribbon,length,clear,block,near,shade,shades,obstacles,hotspots,walkable}
 }
 

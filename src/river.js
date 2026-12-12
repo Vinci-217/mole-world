@@ -33,6 +33,15 @@ export function init(env){
    uniform mat4 mirrorVP;
    uniform sampler2D reflectMap;
    uniform float reflectMix;
+   // A seed touches the surface; two rings expand, attenuate and die.
+   float wakeAt(vec2 p,float offset){
+    float t=fract(.258*airTime+offset);
+    float a=length(p)+.013*sin(p.x*28.+airTime)+.007*cos(p.y*17.3+2.1*airTime);
+    float r=a-.85*t;
+    float k=1.-smoothstep(.004,.026,abs(r));
+    k+=.66*(1.-smoothstep(.007,.019,abs(r+.12)));
+    return smoothstep(0.,.14,t)*(1.-smoothstep(.31,.9,t))*k;
+   }
    void main(){
     vec3 eye=cameraPosition-water,d=normalize(eye);
     vec2 p=water.xz,flow=vec2(airTime*.48,airTime*.2);
@@ -41,6 +50,8 @@ export function init(env){
     vec2 mid=dn((p+flow*.42)*vec2(3.4,7.8)+bend.xy*2.).br-.5;
     vec2 glint=dn((p-flow*.37)*vec2(7.,14.)+bend.zy).ra-.5;
     vec2 curl=(big*.065+mid*.042+glint*.024)*mix(1.,.6,smoothstep(18.,56.,length(eye)));
+    float dots=wakeAt(p-vec2(-4.51,4.63),.285)+wakeAt(p-vec2(-1.69,4.96),.734)+wakeAt(p-vec2(1.08,3.19),.497);
+    curl+=dots*(mid*.21+vec2(.006,.012));
     vec3 n=normalize(vec3(curl.x,1.,curl.y));
     float highView=smoothstep(15.,32.,length(eye));
     float fres=.13+.84*pow(1.-sat(dot(n,d)),mix(3.05,1.82,highView));
@@ -49,43 +60,74 @@ export function init(env){
     if(reflectMix>.001){
      vec4 projected=mirrorVP*vec4(water,1.);
      vec2 uv=projected.xy/projected.w*.5+.5;
-     uv+=curl*vec2(.29,.45);
+     uv+=curl*vec2(.21,.39);
      vec2 border=min(uv,1.-uv);
      float fade=smoothstep(.008,.078,min(border.x,border.y))*step(.01,projected.w);
      mirror=mix(mirror,texture2D(reflectMap,uv).rgb,fade*reflectMix);
     }
-    float bottom=smoothstep(.08,2.25,wall.x+bend.x*.18);
-    vec3 pond=mix(vec3(.259,.265,.131),vec3(.022,.188,.172),bottom);
-    float wave=1.-smoothstep(.011,.089,abs(.51-.82*bend.x-.17*bend.g-.21*mid.r));
-    float slope=sat(.43+dn(p*.13).g*.66);
+    float depth=smoothstep(.025,2.32,wall.x+.36*(bend.x-.5));
+    vec3 pond=mix(vec3(.199,.236,.119),vec3(.009,.192,.131),depth);
+    float wave=1.-smoothstep(.017,.087,abs(.51-.82*bend.x-.17*bend.g-.21*mid.r));
+    float slope=sat(.38+dn(p*.106).g*.87);
     float arch=1.-smoothstep(1.,2.74,abs(p.x+9.-wall.y*.7));
-    float mask=mix(slope,.102,arch);
-    pond+=vec3(.13,.21,.11)*wave*(1.-bottom);
-    pond*=mix(.17,1.,sunFlux)*(.44+.66*mask);
-    // Broken paths of light on submerged pebbles. The two wave trains are
-    // advected in different directions and suppressed at grazing incidence.
-    float pool=1.-smoothstep(6.,20.,length(eye));
+    float mask=mix(slope,.115,arch);
+    float lengthEye=length(eye);
+    float pool=1.-smoothstep(6.,20.,lengthEye);
+    float luster=0.,fringe=0.;
+    float footprint=fwidth(p.x)+fwidth(p.y);
     if(pool>.001){
-     float ca=rough(4.*p+3.*bend.rg-1.1*flow+3.*big);
-     float cb=rough(4.5*twirl*p-3.*bend.ga+1.3*flow+1.4*mid);
-     float web=1.-smoothstep(.015,.14,abs(ca-cb));
-     vec2 grit=vec2(p*4.7)+1.56*curl;
-     float seed=dn(floor(grit)+.5).r;
-     float lith=1.-smoothstep(.19,.4,length(fract(grit)-.5+dn(grit*2.).ga*.13));
-     pond*=1.+pool*(.22*web+.16*lith*(seed-.5)-.04);
+     // The shallow bed is displaced independently of the reflected sky.
+     // Its refracted light network bends with two counter-propagating waves.
+     vec2 bed=p+curl*(1.1+1.12*depth)-d.xz*(.14+.43*depth);
+     vec2 shift=dn(bed*.91-flow*.42).gb-.5;
+     vec2 cut=bed*vec2(2.5,2.87)+shift*.67;
+     vec2 grid=twirl*cut+.67*dn(cut*.53).rg;
+     vec4 mineral=dn(floor(grid)+.5);
+     vec2 grain=fract(grid)-.5+.254*(mineral.rb-.5);
+     grain.y*=1.+.57*mineral.g;
+     float radius=length(grain)*(.966+.53*mineral.b);
+     float cobble=1.-smoothstep(.24,.39+.075*mineral.a,radius);
+     float soft=1.-smoothstep(.27,.55,length(grain+vec2(.04,.115)));
+     float crown=smoothstep(.02,.19,dot(grain,vec2(.82,.93)));
+     vec3 stone=mix(vec3(.058,.112,.086),vec3(.59,.473,.248),mineral.r*mineral.g);
+     stone*=.54+.45*mineral.a+.69*crown+.26*dn(grid*7.3).x;
+     float sand=1.-smoothstep(.32,4.35,wall.x);
+     pond=mix(pond*(1.-soft*.29),stone,cobble*(.044+.69*sand)*pool);
+     vec2 ca=bed*vec2(1.33,1.81)+shift*.66+big*.15;
+     vec2 cb=twirl*ca;
+     float a=.81*sin(5.43*ca.x+1.31*airTime+sin(3.52*ca.y+airTime))+
+        .62*cos(4.59*ca.y+.78*airTime+.83*ca.x);
+     float b=.71*sin(6.32*cb.y-.76*airTime+.83*cb.x)+
+        .61*cos(5.07*cb.x-.84*airTime+sin(cb.y*2.37));
+     float fold=abs(a+b);
+     float convergence=1.-smoothstep(.015,.22,fold);
+     float tendril=.34+.63*smoothstep(.24,.81,bend.g+.27*glint.r);
+     luster=.81*pool*sunFlux*mask*tendril;
+     // Suppress distant aliasing rather than baking highlights into the colour.
+     luster*=1.-smoothstep(.011,.061,footprint);
+     float streak=convergence+.27*exp(-fold*2.83);
+     pond+=streak*luster*vec3(.23,.354,.151);
+     float rim=1.-smoothstep(.05,.18,fold);
+     pond+=vec3(.067,.093,.042)*luster*rim;
+     fringe=(.078+.55*sunFlux)*dots;
     }
-    vec3 color=mix(pond,mirror,fres*.94);
-    color*=1.-(.15+.12*highView)*arch;
-    // Distant entry gets a slightly deeper, full-strength reflection, not
-    // bright interference bands that outlive sunset.
-    float daysheen=.17+.83*sunFlux;
-    color+=vec3(.65,.84,.8)*(wave*.021+smoothstep(.87,.99,glint.r+.5)*.022)*mask*daysheen;
+    pond+=vec3(.083,.134,.084)*wave*(1.-depth);
+    pond*=mix(.163,1.,sunFlux)*(.42+.72*mask);
+    vec3 color=mix(pond,mirror*(.94+.06*moonFlux),fres*.93);
+    color*=1.-(.27+.12*highView)*arch;
+    float daysheen=.13+.87*sunFlux;
+    // Separate short catching crests from slower depth caustics.
+    float drift=dn(p*vec2(1.48,6.96)-flow*.87+bend.rg*.64).r;
+    float catchlight=smoothstep(.635,.79,.64*drift+.36*(glint.g+.5))*
+        smoothstep(.46,.96,mid.r+.5);
+    color+=vec3(1.05,.945,.59)*catchlight*mask*daysheen*(.19+.61*wave+.48*pool);
+    color+=vec3(.65,.84,.8)*(wave*.038+smoothstep(.84,.96,glint.r+.5)*.054)*mask*daysheen;
     vec3 star=normalize(d+sunDir);
-    color+=sunColor*pow(sat(dot(star,n)),350.)*mask*3.4;
-    float bankFoam=(1.-smoothstep(0.,.091,abs(wall.x-.25-.19*bend.z)))*smoothstep(.43,.61,bend.r);
-    color=mix(color,airColor,.47*bankFoam);
-    float distanceEye=length(eye);
-    color=mix(color,airColor,1.-exp(-sqr(distanceEye*.0053)));
+    color+=sunColor*pow(sat(dot(star,n)),mix(435.,935.,moonFlux))*mask*(2.79-1.52*moonFlux);
+    float bankFoam=(1.-smoothstep(.005,.103,abs(wall.x-.25-.18*bend.z)))*smoothstep(.38,.67,bend.r);
+    color=mix(color,airColor,.51*bankFoam);
+    color+=fringe*mask*vec3(.51,.64,.59);
+    color=mix(color,airColor,1.-exp(-sqr(lengthEye*.0034)));
     gl_FragColor=vec4(color,1.);
     `+outColor+`
    }

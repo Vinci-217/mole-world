@@ -1,21 +1,23 @@
 import {air,outColor} from './common.js'
 import {random,smooth,clamp} from './layout.js'
-import {skyline} from './atmosphere.js'
+import {profile,fallAzimuth} from './atmosphere.js'
 
-// Thin separate veils, not a single billboard. Their upper lips spring away
-// from the cliff faces and spread as the droplets gather speed.
+// The crest and the terraces use precisely the hill's radial profile. A
+// narrow divided spill above the pool feeds a wide sheet of tumbling water.
 function waterfalls(env){
  const {T,scene,frame}=env,positions=[],ribbons=[],faces=[]
- function sheet(layer,bearing,crest,width,spread,sway,seed) {
-  const [r,h]=skyline(bearing,layer),s=Math.sin(bearing),c=Math.cos(bearing)
-  const n=23
+ function sheet(tier,offset,width,spread,sway,seed) {
+  const bearing=fallAzimuth+offset, s=Math.sin(bearing),c=Math.cos(bearing)
+  const top=tier?.765:.571, foot=tier?.565:.422
+  const [r,h]=profile(bearing,0,top),[r0,h0]=profile(bearing,0,foot)
+  const n=32
   for(let j=0;j<=n;j++){
-   const v=j/n, fall=v**1.54
-   const radius=r+3.3-(layer?13.7:13.4)*Math.pow(v,.62)-2*smooth(.77,1,v)
-   const y=crest-(crest-5)*fall
+   const v=j/n,fall=v**1.83
+   const radius=r-(r-r0+(tier?.28:1.76))*Math.pow(v,tier?.65:.84)-.14
+   const y=h+.16-(h-h0+Math.sin(seed)*.84+1.2)*fall
    const x=radius*s,z=-radius*c
-   const wd=width*(.78+v*.29+spread*fall*fall)
-   const lean=sway*(fall*.43+smooth(.34,.83,v)*.57)+.13*Math.sin(v*11+seed)
+   const wd=width*(1.-v*.096+spread*fall*fall)
+   const lean=sway*fall+.067*Math.sin(v*5+seed)
    for(let i=0;i<2;i++){
     const u=(i-.5)*wd+lean,id=positions.length/3
     positions.push(x+c*u,y,z+s*u)
@@ -24,12 +26,13 @@ function waterfalls(env){
    }
   }
  }
- sheet(1,.141,46.7,2.51,.96,-.95,7)
- sheet(1,.16,46.2,.66,.66,.31,4)
- sheet(1,.106,39.6,.75,1.36,-.57,2)
- sheet(0,-.485,26.85,1.11,1.0,.64,8)
- sheet(0,-.46,25.4,.49,1.1,.81,3)
- sheet(0,1.44,22.5,1.73,.71,-.48,5)
+ sheet(1,-.005,3.15,.40,-.31,2)
+ sheet(1,.017,1.02,.40,.28,1)
+ sheet(0,-.029,2.54,.45,-.59,4)
+ sheet(0,-.010,1.79,.43,-.21,3)
+ sheet(0,.009,1.75,.56,.24,8)
+ sheet(0,.025,.66,.63,.65,6)
+ sheet(0,.037,.81,.51,.29,9)
  const g=new T.BufferGeometry()
  g.setAttribute('position',new T.Float32BufferAttribute(positions,3))
  g.setAttribute('silk',new T.Float32BufferAttribute(ribbons,3));g.setIndex(faces)
@@ -49,15 +52,17 @@ function waterfalls(env){
     float u=thread.x,v=thread.y,j=thread.z;
     float t=airTime*.34;
     float warp=rough(vec2((v-t)*5.,j+airTime*.41))-.5;
-    float position=u+.13*warp+.035*sin((v+t*.13)*27.);
-    float veil=(1.-smoothstep(.22,.53,abs(position-.5)))*smoothstep(.015,.15,v);
+    float position=u+.19*warp+.031*sin((v+t*.13)*13.+j);
+    float veil=(1.-smoothstep(.22,.53,abs(position-.5)))*smoothstep(.004,.063,v);
     float a=dn(vec2(position*14.+j,v*9.-airTime*3.)).r;
     float b=dn(vec2(position*26.+j,v*3.-airTime*1.3)).g;
     float threadMix=.49*a+.51*b;
     vec3 tone=mix(vec3(.38,.69,.74),vec3(1.18,1.14,1.03),.41+threadMix*.58);
     vec3 lit=horizon(tone*(.17+sunFlux*.96),wPos);
     vec3 color=mix(lit,tone*(.17+.85*sunFlux),.13);
-    float fade=(1.-smoothstep(.69,.95,v))*(.32+.53*smoothstep(.23,.72,threadMix));
+    float rain=.34+.33*a+.34*smoothstep(.31,.83,b);
+    float fade=(1.-smoothstep(.81,1.,v))*rain;
+    color=mix(color,vec3(.2,.74,.88)*(.17+.8*sunFlux),.31*rain*(1.-v));
     gl_FragColor=vec4(color,veil*fade);
     `+outColor+`
    }
@@ -74,13 +79,9 @@ function wisps(env){
   }
   tri.push(id,id+1,id+2,id+2,id+1,id+3)
  }
- // Spindrift at the base and broken wisps rising in the forest saddle.
- wisp(16,18,-107,18,4.88,.63);wisp(18,20,-108,9,5.3,.33)
- wisp(-38,14,-70,13,4,.57);wisp(14,15,-102,30,6,.38)
- for(let i=0;i<38;i++){
-  const a=seed()*Math.PI*2,r=65+seed()*36
-  wisp(Math.sin(a)*r,13+seed()**2*17,-Math.cos(a)*r,8+seed()*26,1.8+seed()*4,.16+seed()*.51)
- }
+ // Local spray is confined to each plunge pool, not a fog layer.
+ wisp(20.1,17.3,-77.3,7.3,2.8,.68);wisp(19.1,17.7,-76.3,4.7,1.34,.59)
+ wisp(22.9,30.8,-92.8,3.75,1.08,.51)
  const g=new T.BufferGeometry()
  g.setAttribute('position',new T.Float32BufferAttribute(quads,3))
  g.setAttribute('field',new T.Float32BufferAttribute(fields,4));g.setIndex(tri)
@@ -91,7 +92,7 @@ function wisps(env){
    varying vec4 sheet;
    void main(){
     vec3 p=position;
-    p.x+=sin(airTime*.048+field.z)*4.;
+    p.x+=sin(airTime*.39+field.z)*.51;
     vec4 pos=viewMatrix*vec4(p,1.);
     pos.xy+=field.xy;
     gl_Position=projectionMatrix*pos;
@@ -170,9 +171,127 @@ function flock(env){
  }))
  m.name='风行 · 鹤群';m.frustumCulled=false;scene.add(m)
 }
+// A gust lifts flowers and dandelion achenes from discrete flower beds.
+// They retain true parallax, cross the path, and disappear back into the
+// grass. There are no camera-facing overlays masquerading as weather.
+function sweep(env){
+ const {T,scene,frame,mobile,ground}=env,rand=random(903783)
+ const gardens=[
+  [-2.18,33.1,1.3,.9,15],[1.16,32.75,1.25,.39,9],
+  [-6.3,28.36,2.66,.37,12],[-9.1,20.3,1.92,.34,11],
+  [-3.7,20.56,1.7,.4,9],[-9.77,12.4,2.4,.63,11],
+  [-12.3,4.61,1.1,1.62,8],[-7.43,4.46,1.2,.27,7],
+  [-11.5,-6.5,2.22,1.77,11],[-3.13,6.57,1.64,.46,6],
+  [-5.79,-18.1,2.82,.6,12],[1.3,-20.3,2.55,.52,13],
+  [8.3,-26.2,2.94,.47,16],[8.81,-38.9,3.2,.61,16],
+  [3.1,-43.9,3.53,.53,16],[-11.91,-46.98,2.1,.53,12],
+  [-18.76,-42.41,2.53,.33,12]
+ ]
+ const vs=[],idx=[],corners=[],glyph=[]
+ for(const [x,z,r,h,count] of gardens)for(let i=0;i<count*(mobile?.72:1);i++){
+  const base=vs.length/3
+  const az=rand()*6.283,dist=r*Math.sqrt(rand())
+  const X=x+Math.sin(az)*dist,Z=z+Math.cos(az)*dist,Y=Math.max(0,ground(X,Z))+h+.26*rand()
+  const fluff=i%5===0,spin=rand(),vel=.054+.098*rand(),size=rand(),paint=fluff?-1:rand()
+  const corner=(u,v,l)=>{
+   vs.push(X,Y,Z);corners.push(u,v,l);glyph.push(spin,vel,size,paint)
+  }
+  if(fluff){
+   corner(-1,-1,0);corner(1,-1,0);corner(-1,1,0);corner(1,1,0)
+   idx.push(base,base+1,base+2,base+2,base+1,base+3)
+  }else{
+   for(let k=0;k<=4;k++){
+    const t=k*.25,w=[.066,.41,.53,.475,.13][k]
+    for(const u of [-1,0,1]){
+     corner(u*w,2.*t-1.,.24*u*u+.43*t*t)
+     if(k>0&&u>-1){
+      const j=base+3*k+u+1
+      idx.push(j-4,j-3,j-1,j-1,j-3,j)
+     }
+    }
+   }
+  }
+ }
+ const geom=new T.BufferGeometry()
+ geom.setAttribute('position',new T.Float32BufferAttribute(vs,3))
+ geom.setAttribute('quill',new T.Float32BufferAttribute(corners,3))
+ geom.setAttribute('drift',new T.Float32BufferAttribute(glyph,4));geom.setIndex(idx)
+ const m=new T.Mesh(geom,new T.ShaderMaterial({
+  uniforms:frame,transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
+  vertexShader:air+`
+   attribute vec4 drift;
+   attribute vec3 quill;
+   varying vec3 uvk;
+   varying vec4 ink;
+   void main(){
+    float j=drift.x,t=airTime,fluff=step(drift.w,-.5);
+    float u=fract(j+t*drift.y*(1.-.47*fluff));
+    float roll=sin(3.14159*u);
+    float w=j*81.+t*1.32;
+    float breeze=sin(.79*t+.31*position.z);
+    vec3 p=position;
+    p.x+=u*(2.04+3.2*drift.z)+roll*(.54*cos(w)+.74*breeze);
+    p.y+=roll*(1.18+.79*drift.z+1.38*fluff+.31*cos(.91*w)+.39*breeze);
+    p.z+=roll*(.39*sin(w*.57)+1.01*cos(w*.35))-.91*u;
+    float d=distance(p,cameraPosition);
+    float alpha=smoothstep(.33,1.65,d)*(1.-smoothstep(14.,23.,d))*smoothstep(.012,.29,roll);
+    float r=(.028+.033*drift.z)*(1.+1.27*fluff);
+    vec4 mv=viewMatrix*vec4(p,1.);
+    uvk=vec3(quill.xy,fluff);
+    float sparkle;
+    if(fluff>.5){
+     float a=.44+.55*sin(w*.42);
+     mv.xy+=mat2(cos(a),sin(a),-sin(a),cos(a))*quill.xy*r;
+     sparkle=.81+.42*cos(w);
+    }else{
+     float a=6.28*j+t*(2.18+2.12*drift.z);
+     float b=sin(w*1.74)*1.48+.27;
+     vec3 U=vec3(cos(a),sin(a),0.);
+     vec3 V=vec3(-sin(a)*cos(b),cos(a)*cos(b),sin(b));
+     vec3 N=cross(U,V);
+     mv.xyz+=(U*quill.x+V*quill.y+N*quill.z)*r;
+     vec3 ray=mat3(viewMatrix)*sunDir;
+     sparkle=.74+.52*abs(dot(N,ray))+.24*quill.x;
+    }
+    gl_Position=projectionMatrix*mv;
+    vec3 paint=drift.w<.19?vec3(1.,.53,.06):drift.w<.53?vec3(.42,.33,1.):vec3(1.,.92,.74);
+    paint=mix(paint,vec3(1.,.94,.77),fluff);
+    ink=vec4(paint*sparkle*(.153+.98*sunFlux),alpha*(.79+.21*sunFlux));
+   }
+  `,
+  fragmentShader:air+`
+   varying vec3 uvk;
+   varying vec4 ink;
+   void main(){
+    float a=ink.a;
+    vec3 col=ink.rgb;
+    if(uvk.z>.5){
+     vec2 f=uvk.xy;
+     float stem=1.-smoothstep(.029,.084,abs(f.x-.143*(f.y+.56)*(f.y-.12)));
+     stem*=smoothstep(-.9,-.64,f.y)*(1.-smoothstep(.035,.13,f.y));
+     float tip=1.-smoothstep(.057,.142,length((f+vec2(0.,.64))*vec2(1.,.46)));
+     vec2 q=f-vec2(0.,.074);
+     float theta=atan(q.x,q.y);
+     float r=length(q*vec2(.93,1.14));
+     float fibre=.41+.55*pow(.5+.5*cos(24.*theta),3.);
+     float fan=(1.-smoothstep(.48,.85,r))*(1.-smoothstep(1.35,1.87,abs(theta)));
+     float tuft=(1.-smoothstep(.1,.63,r))*.36;
+     a*=sat(stem+tip+fan*fibre+tuft);
+     col=mix(col*1.22,vec3(.65,.31,.058),tip);
+    }else{
+     col*=1.+.25*smoothstep(.21,.55,abs(uvk.x))+.11*sin(uvk.x*32.);
+    }
+    gl_FragColor=vec4(col,a);
+    `+outColor+`
+   }
+  `
+ }))
+ m.name='随风 · 花瓣与蒲公英';m.renderOrder=5;m.frustumCulled=false;scene.add(m)
+}
+
 function motes(env){
  const {T,scene,frame,mobile}=env,seed=random(58909),v=[],tag=[]
- for(let i=0;i<(mobile?415:760);i++){
+ for(let i=0;i<(mobile?542:1112);i++){
   v.push((seed()-.5)*32,(seed()-.5)*15,(seed()-.5)*32)
   tag.push(seed()*6.28,seed(),seed())
  }
@@ -198,9 +317,9 @@ function motes(env){
     gl_Position=projectionMatrix*projected;
     float pulseLight=.43+.57*smoothstep(-.64,.9,sin(t*.79+w*6.3));
     float bright=pow(sat(dot(normalize(p),sunDir)),3.);
-    glow=strength*pulseLight*(.24+phase.y*.68+bright*.56+moonFlux*.55);
+    glow=strength*pulseLight*(.28+phase.y*.84+bright*.56+moonFlux*.46);
     flake=step(.95,phase.y);
-    gl_PointSize=clamp(pixel*(.038+phase.z*.059+.11*moonFlux+.056*flake)/max(2.,d),1.65,33.);
+    gl_PointSize=clamp(pixel*(.042+phase.z*.074+.098*moonFlux+.048*flake)/max(2.,d),1.65,33.);
    }`,
   fragmentShader:air+`
    varying float glow,flake;
@@ -218,6 +337,6 @@ function motes(env){
  return ()=>{uniforms.pixel.value=Math.min(env.canvas.height,1280)*.8}
 }
 export function init(env){
- waterfalls(env);wisps(env);flock(env);return motes(env)
+ waterfalls(env);wisps(env);flock(env);sweep(env);return motes(env)
 }
 

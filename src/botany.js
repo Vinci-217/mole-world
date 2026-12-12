@@ -1,4 +1,6 @@
-import {clamp,mix,smooth,random,noise,hill} from './layout.js'
+import {clamp,mix,smooth,random,noise,hill,manorSpur} from './layout.js'
+
+import {parterre} from './parterre.js'
 
 const TAU = Math.PI*2
 
@@ -30,8 +32,8 @@ function herbarium(T) {
   }
   function pasture(t) {
     const rush=t===4, sky=t===3, cool=t===1
-    const shade=cool?'#255d49':sky?'#70662f':'#41602e'
-    const top=cool?['#95c467','#72aa66','#5b9e60']:sky?['#e8c966','#e5de7a','#c9c051']:['#b6ce56','#9dba46','#ccdd77','#86a74f']
+    const shade=cool?'#255d49':sky?'#4c622a':'#345728'
+    const top=cool?['#95c467','#72aa66','#5b9e60']:sky?['#bdd85a','#d5df65','#a1c450']:['#a5c946','#8ab345','#bfd961','#76ac4c']
     for(let i=0;i<(rush?34:76);i++){
       const x=38+r()*178, h=(1-Math.pow((x-125)/115,2)*.47)*(i<15?range(115,215):range(35,148))
       const w=clamp(range(-36,73)+(x-128)*.18,6-x,250-x)
@@ -72,8 +74,8 @@ function herbarium(T) {
   const flowers=[
     ['#bbbe87','#f9ebbb','#fffceb','#c07a23','#ffd24a'],
     ['#d37c1e','#ffc440','#fff994','#a75412','#ffce22'],
-    ['#7a769a','#bdb4e5','#fff2fe','#a86e39','#ffda62'],
-    ['#3e648d','#779edb','#c2e1fa','#4b5574','#fada85']
+    ['#443b88','#8573e6','#d9cffa','#e8c357','#ffffbf'],
+    ['#272c80','#4d4ec9','#b2a5ff','#efe6ef','#ffffde']
   ]
   function spray(k){
     const palette=flowers[k]
@@ -87,11 +89,11 @@ function herbarium(T) {
       b.save();b.translate(end,y);b.rotate(range(-.36,.42));b.scale(1,range(.49,.94))
       b.beginPath();b.moveTo(-d,1);b.quadraticCurveTo(0,d*1.5,d*1.04,0)
       b.fillStyle=palette[0];b.fill()
-      for(let i=0;i<7;i++){
-        b.rotate(.9)
-        berry(0,-d*.57,d*.33,d*.53,range(-.17,.17),grad(0,-d*.11,d*.8,palette[1],palette[2]))
+      for(let i=0;i<(k>1?5:10);i++){
+        b.rotate(TAU/(k>1?5:10))
+        berry(0,-d*.57,d*(k>1?.46:.206),d*.56,range(-.17,.17),grad(0,-d*.11,d*.8,palette[1],palette[2]))
       }
-      berry(0,0,d*.38,d*.39,0,palette[3]);berry(-d*.066,-d*.09,d*.28,d*.26,0,palette[4]);b.restore()
+      berry(0,0,d*(k>1?.175:.33),d*(k>1?.175:.33),0,palette[3]);berry(-d*.066,-d*.09,d*(k>1?.143:.267),d*(k>1?.143:.272),0,palette[4]);b.restore()
     }
   }
   function heads(k){
@@ -103,7 +105,7 @@ function herbarium(T) {
       for(let j=0;j<2;j++){
         for(let e=0;e<9;e++){
           const f=e/8, d=((1-f)**.68*7+3)*(j?1:-1), o=r()*2.8
-          const col=k===2?['#525b8f','#857ab8','#c2b4e9']:['#c79344','#efd17e','#faf6bf']
+          const col=k===2?['#4e447e','#8470c9','#b8a4fd']:['#8e923a','#bbbd68','#e2ea8c']
           b.beginPath();b.moveTo(0,-f*40)
           b.lineTo(d*(k===1?1.7:.87),-f*40-19-o);b.strokeStyle=col[j];b.lineWidth=.9;b.stroke()
           berry(d*.46,-f*40-6-o,(k===2?5:2.5)*(1-f*.62),k===2?6:9,.41*(j?1:-1),col[f>.77?2:j])
@@ -141,10 +143,10 @@ function herbarium(T) {
   return map
 }
 
-// A windflower cut from seven separately ruffled petals. A cylindrical shaft,
+// Separate pinwheel periwinkles and fine-rayed oxeyes. A cylindrical shaft,
 // twisted lance leaves and young side shoots are grown from one centreline.
 // Both LODs share the same receptacle, tilt and wind phase.
-function windflower(T, young, detail) {
+function windflower(T, young, detail, violet) {
   const xyz=[],index=[],ink=[],state=[], r=random(young?8812:227)
   const add=([x,y,z],hex,u=0,v=0,kind=0)=>{
     const c=new T.Color(hex)
@@ -167,19 +169,19 @@ function windflower(T, young, detail) {
   const tip=stem(1), lean=young?.41:.69, c=Math.cos(lean), s=Math.sin(lean)
   const head=(u,v,w)=>[tip[0]+u,tip[1]+c*v-s*w,tip[2]+s*v+c*w]
   const polar=(u,v,a)=>head(Math.cos(a)*u,v,Math.sin(a)*u)
-  const R=young?.134:.163
+  const R=violet?(young?.154:.186):(young?.138:.162)
   if(detail){
     strip(3,4,(u,v)=>{
       const d=.011-.0052*v,[x,y,z]=stem(v)
       add([x+d*Math.cos(TAU*u),y,z+d*Math.sin(TAU*u)],u<.6?'#708a37':'#93b148')
     })
     for(let i=0;i<4;i++){
-      const a=i*2.399963+.6,b=Math.cos(a),d=Math.sin(a),l=.286-.027*i
+      const a=i*2.399963+.6,b=Math.cos(a),d=Math.sin(a),l=(violet?.324:.286)-.027*i
       const [x,y,z]=stem(.24+i*.136)
       strip(2,5,(u,v)=>{
-        const w=(u-.5)*l*.37*Math.pow(Math.max(.013,Math.sin(v*3.16)),.95)
+        const w=(u-.5)*l*(violet?.62:.37)*Math.pow(Math.max(.013,Math.sin(v*3.16)),violet?.68:.98)
         const h=l*(v*1.57-v*v*1.15+Math.abs(w)*1.22)+.016*Math.sin(6*v+i)
-        add([x+v*l*b+w*d,y+h,z+v*l*d-w*b],u===.5?'#769746':u===0?'#acc54f':'#548249',u,v,2)
+        add([x+v*l*b+w*d,y+h,z+v*l*d-w*b],u===.5?'#74a03e':u===0?'#90b34c':violet?'#245239':'#427139',u,v,2)
       })
     }
     if(young){
@@ -193,27 +195,33 @@ function windflower(T, young, detail) {
           v<.6?'#829d40':'#ffcf6a',u,v,v>.6?1:0)
       })
     }
-    for(let i=0;i<7;i++){
-      const angle=i/7*TAU+.073*(r()-.5),open=(i%2?.89:1.01)*(.96+r()*.09)
-      const rib=R*(.035+r()*.14),wave=r()*TAU
-      strip(6,4,(u,v,j)=>{
-        const q=(u-.5)*2, a=angle+v*.08
-        const length=R*(.077+v*open*(1-.169*q*q*v*v+.024*Math.sin(9*u+wave)))
-        const width=R*q*[.044,.254,.384,.436,.275][j]
-        const cup=R*((young?.68:.19)*v+q*q*(.093+.036*v)+.19*Math.sin(Math.PI*v)-.047*Math.cos(q*6)*v)
-        const y=cup+rib*v*v+.008*Math.sin(v*4+i+5*q)*v
-        add(head(Math.cos(a)*length-Math.sin(a)*width,y,Math.sin(a)*length+Math.cos(a)*width),i%2?'#f7eedf':'#fffeef',u,v,1)
+    // The five spatulate petals turn in one direction, with a pale eye.
+    // The oxeye has a distinct silhouette: eleven separated spoon rays.
+    const petals=violet?5:11
+    for(let i=0;i<petals;i++){
+      const angle=i/petals*TAU+.061*(r()-.5),open=(i%2?.907:1.01)*(.96+r()*.09)
+      const rib=R*(.032+r()*.12),wave=r()*TAU
+      strip(violet?6:3,5,(u,v,j)=>{
+        const q=(u-.5)*2, a=angle+v*(violet?.29:.045)
+        const length=R*(.079+v*open*(1-(violet?.177:.079)*q*q*v*v+.026*Math.sin(9*u+wave)))
+        const width=R*q*(violet?[.063,.218,.412,.581,.603,.348]:[.031,.076,.116,.142,.156,.088])[j]
+        const twist=violet?R*.187*v*q:0
+        const cup=R*((young?.38:.109)*v+q*q*(.065+.041*v)+.19*Math.sin(Math.PI*v)-.03*Math.cos(q*6)*v)
+        const y=cup+rib*v*v+twist+.006*Math.sin(v*4+i+5*q)*v
+        add(head(Math.cos(a)*length-Math.sin(a)*width,y,Math.sin(a)*length+Math.cos(a)*width),
+          i%2?'#faf8ef':'#ffffff',u,v,1)
       })
     }
+    const disc=violet?.59:1.07
     strip(8,2,(u,v,i)=>{
-      add(polar([.041,.032,.001][i],[.018,.048,.054][i],u*TAU),v<.5?'#8b3613':v<1?'#dc6b12':'#ffcb35',u,v,3)
+      add(polar([.045,.038,.001][i]*disc,[.018,.048,.054][i]*disc,u*TAU),violet?'#fff5c0':v<.5?'#a4480f':v<1?'#f79713':'#ffcf38',u,v,3)
     })
     // Amber, split-tipped stamens sit above the calyx.
     for(let j=0;j<11;j++){
       const a=j*TAU/11,h=.052+r()*.019
-      const i=add(polar(.022,.023,a),'#bc6910',.5,.2,3)
-      add(polar(.05,h,a-.132),'#ffbb1d',.5,.25,3);add(polar(.05,h,a+.132),'#ffd649',.5,.25,3)
-      add(polar(.052,h+.009,a),'#fff499',.5,.38,3)
+      const i=add(polar(.022*disc,.023*disc,a),'#bc6910',.5,.2,3)
+      add(polar(.05*disc,h*disc,a-.132),'#ffbb1d',.5,.25,3);add(polar(.05*disc,h*disc,a+.132),'#ffd649',.5,.25,3)
+      add(polar(.052*disc,(h+.009)*disc,a),'#fff499',.5,.38,3)
       index.push(i,i+1,i+2,i+1,i+2,i+3)
     }
   } else {
@@ -221,10 +229,10 @@ function windflower(T, young, detail) {
       const [x,y,z]=stem(v)
       add([x+(u-.5)*.025,y,z],'#6f8b3d')
     })
-    const i=add(head(0,.034,0),'#eda62c',.5,.14,1)
-    for(let j=0;j<9;j++){
-      add(polar(R*(j%2?.97:1.045),R*((young?.70:.24)+(j%2?.12:0)),j*TAU/9),'#fffcec',.5,.95,1)
-      index.push(i,i+1+j,i+1+(j+1)%9)
+    const i=add(head(0,.034,0),violet?'#a298fd':'#eda62c',.5,.14,1)
+    for(let j=0;j<10;j++){
+      add(polar(R*(j%2?(violet?.72:.88):1.034),R*((young?.44:.17)+(j%2?.11:0)),j*TAU/10),'#ffffff',.5,.85,1)
+      index.push(i,i+1+j,i+1+(j+1)%10)
     }
   }
   const geom=new T.InstancedBufferGeometry()
@@ -354,27 +362,30 @@ void main(){
     if(leaf.a<threshold) discard;
     paint=pow(clamp(leaf.rgb/leaf.a,0.,1.),vec3(2.18));
     paint*=mix(vec3(.86,.9,.98),vec3(1.04,1.02,.97),lift);
+    // A slightly lighter, broken root line makes the blade fans read as
+    // individual tips instead of dark bars across the cut lawn.
+    paint=mix(vec3(.16,.295,.065),paint,smoothstep(.066,.341,lift));
     edge=lift*lift*(.22+glint);
   #else
     paint=vPigment;
     if(vSurface.z>.5 && vSurface.z<1.5){
       silk=1.;
       float v=vSurface.y, u=vSurface.x-.5;
-      float amber=1.-smoothstep(.055,.46,v);
+      float amber=1.-smoothstep(.035,vField.z>1.5?.271:.46,v);
       vec3 hue=vField.z<.5?vec3(.966,.954,.843):
                vField.z<1.5?vec3(1.,.546,.066):
-               vField.z<2.5?vec3(.67,.66,1.):vec3(.38,.67,1.);
-      vec3 heart=vField.z<1.5?vec3(.77,.24,.048):vec3(.52,.24,.36);
+               vField.z<2.5?vec3(.348,.185,.913):vec3(.107,.091,.756);
+      vec3 heart=vField.z<1.5?vec3(.94,.37,.031):vec3(.797,.763,.926);
       float ridges=cos((u*6.7+.11*sin(3.8*v+u*2.))*6.283);
       float phase=smoothstep(.04,.75,v);
       vec3 normal=normalize(cross(dFdx(vWorld),dFdy(vWorld)));
       float facet=abs(dot(normal,sunVec));
-      paint*=mix(heart,hue,1.-amber)*(.683+.305*facet);
+      paint*=mix(heart,hue,1.-amber)*(.82+.32*facet);
       #ifndef LOW
         // Veins diverge towards the rim. Damp contrast at grazing angles.
         float detail=1.-smoothstep(.025,.15,fwidth(u));
         paint*=1.+detail*(.026*ridges+.09*pow(.5+.5*ridges,8.)-.055*cos(13.*u+3.*v));
-        paint=mix(paint,vec3(1.,.97,.81),smoothstep(.87,1.,v)*.14);
+        paint=mix(paint,vec3(1.,.97,.92),smoothstep(.79,1.,v)*.12);
         edge=phase*(.14*pow(1.-abs(dot(normal,eye)),2.)+.23*glint);
       #endif
     } else if(vSurface.z>1.5 && vSurface.z<2.5) {
@@ -391,10 +402,10 @@ void main(){
   vec3 moon=mix(vec3(.061,.116,.205),vec3(.16,.25,.42),silk);
   vec3 sky=mix(moon,open,day);
   vec3 rim=mix(vec3(.032,.066,.125),vec3(.33,.24,.093),day)*edge*lit;
-  float ground=mix(.61,1.,smoothstep(.02,.74,lift));
+  float ground=mix(.71,1.,smoothstep(.04,.71,lift));
   vec3 col=paint*sky*vField.y*ground+rim*max(paint,vec3(.073));
   float vista=smoothstep(13.,57.,length(cameraPosition-vWorld));
-  col=mix(col,vec3(.185,.263,.09)*sky*vField.y,.34*vista);
+  col=mix(col,vec3(.124,.253,.059)*sky*vField.y,(silk>.5?.067:.18)*vista);
   #ifndef PATCH
     // Petal cups become tiny amber lanterns after dark.
     float inside=1.-smoothstep(.21,.73,vSurface.y);
@@ -408,12 +419,12 @@ void main(){
 }`
 
 // The brush follows contours along the valley rather than painting a
-// uniform distribution of dots. Short grass at the path, white anemones in
-// dappled shade, bronze oats at crests, cool blue drifts close to water.
+// uniform distribution of dots. Short grass at the path, oxeye daisies in
+// dappled shade, iris-blue periwinkles at the banks and broad drifts inland.
 function plant(env) {
   const {mobile,land,trail,edge,canopy,obstacles}=env
   const r=random(721064), range=(a,b)=>mix(a,b,r())
-  const tufts=[], stems=[[],[]]
+  const tufts=[], stems=[[],[],[],[]]
   const shade=(x,z)=>canopy?.(x,z)||0
   // Stone hearth and its last short spur, from the trail to the eaves.
   function pavilion(x,z) {
@@ -430,9 +441,9 @@ function plant(env) {
   }
   function patch(x,z,tile,w,h,lum=1,a=range(-1.55,1.55)){
     const dx=Math.cos(a)*w*(r()<.5?-1:1), dz=Math.sin(a)*w
-    if(pavilion(x,z))return
+    if(pavilion(x,z)||manorSpur(x,z)<.85)return
     const dy=land(x+.5*dx,z+.5*dz)-land(x-.5*dx,z-.5*dz)
-    const y=land(x,z)-h*.072-.024
+    const y=land(x,z)-h*.089-.025
     tufts.push(x,y,z,h,dx,dy,dz,tile+clamp(lum/1.36,.24,.99))
     // Stamp a low contact wash under the leaf fans, into the sloping
     // ground itself. No transparent planes cutting through the hillside.
@@ -441,7 +452,7 @@ function plant(env) {
   }
   function flower(x,z,h,hue,lum,direction=range(0,TAU)){
     const young=r()<.29
-    if(pavilion(x,z))return
+    if(pavilion(x,z)||manorSpur(x,z)<.85)return
     const groom=Math.hypot(x+1.9,z-19)
     const frame=hill(x,z,-1.89,35.55,.6,.56)+hill(x,z,1.79,35.71,.64,.64)
     const meadow=smooth(.33,.7,drift(x,z))
@@ -449,7 +460,7 @@ function plant(env) {
     const overlook=hill(x,z,-1.8,29,3.35,4.1)
     h*=mix(.65,.98,smooth(1.5,3.12,groom))*(.85+.173*meadow)*(.97-.24*gate-.26*overlook+.40*frame)
     lum*=.73+.23*meadow+.07*frame
-    stems[young?1:0].push(x,land(x,z),z,h,Math.cos(direction),Math.sin(direction),hue,lum)
+    stems[(hue>1?2:0)+(young?1:0)].push(x,land(x,z),z,h*(hue>1?.91:1),Math.cos(direction),Math.sin(direction),hue,lum)
   }
   // Rain channels emerge from beneath the entry tree, braid, and are
   // interrupted by a mown patch around the gardener.
@@ -459,11 +470,13 @@ function plant(env) {
     return .52*streak+.33*noise(x*.16,z*.091-36)+.15*noise(x*.7,z*.62)
   }
   function tint(x,z,bank){
-    if(bank<2.6)return r()<.24?0:3
-    const k=noise(.111*x+7,.135*z+20)
-    if(k<.26)return 2
-    const gold=smooth(.53,.82,k)+.67*hill(x,z,-13,23,7,5)+.34*hill(x,z,3,37,4,6)
-    return r()<gold?1:0
+    if(bank<2.6)return noise(x*.28,z*.19-2)<.32?0:3
+    // Colors grow in connected sweeps rather than unrelated sparkle noise.
+    const curve=z+Math.sin(x*.29)*2.2+.35*x
+    const k=.65*noise(.106*x+7,.255*curve+20)+.35*noise(x*.172-8,z*.142+5)
+    if(k<.45)return k<.39?3:2
+    if(k>.69)return 1
+    return 0
   }
   // Meadow surface and the taller, more widely spaced seed heads.
   const plots=mobile?22500:36500
@@ -476,11 +489,11 @@ function plant(env) {
     const lane=trail(x,z), margin=lane-.99, groom=Math.hypot(x+1.9,z-19)
     if(margin<-.13||occupied(x,z,-.09))continue
     const light=shade(x,z),growth=drift(x,z)
-    const width=range(.59,1.36)*(close?.93:1.21)
+    const width=range(.57,1.32)*(close?.859:.977)
     const verge=smooth(-.18,1.18,margin)*smooth(.27,2.08,groom)
     const wet=1-smooth(.1,2.15,bank)
     const glow=range(.87,1.11)*(1-light*.36)*(.72+.24*noise(.61*x,.54*z)+.151*smooth(.34,.76,growth))
-    const h=range(.23,.64)*(.42+.67*verge)*(.57+.94*growth)
+    const h=range(.24,.65)*(.44+.61*verge)*(.55+.85*growth)
     const t=r()
     if(bank<.33&&t<.62)continue
     if(wet>.52&&t<.7){
@@ -489,17 +502,17 @@ function plant(env) {
       patch(x,z,r()<.56?7:6,width*.79,range(.38,.85),glow)
     }else if(t<.102&&verge>.28){
       patch(x,z,light>.4?6:5,width*.64,h*1.26,glow)
-    }else if(t<.24&&verge>.54&&growth>.43){
-      patch(x,z,r()<.66?12:13,width*.77,h*1.82,glow)
+    }else if(t<.14&&verge>.54&&growth>.52){
+      patch(x,z,r()<.66?12:13,width*.66,h*1.5,glow)
     }else{
       const k=light>.35||wet>.2?1:growth>.63&&r()<.59?3:r()<.54?0:2
       patch(x,z,k,width,h,glow)
     }
-    if(growth>.46&&verge>.29&&r()<smooth(.44,.72,growth)*.69){
+    if(growth>.44&&verge>.29&&r()<smooth(.4,.7,growth)*.83){
       const hue=tint(x,z,bank)
-      patch(x,z,8+hue,width*.69,range(.36,.735)*(.68+.37*verge),glow*.84)
+      patch(x,z,8+hue,width*.77,range(.36,.772)*(.68+.37*verge),glow*.96)
     }
-    if(growth>.64&&r()<.21&&verge>.7){
+    if(growth>.57&&r()<.32&&verge>.58){
       patch(x,z,14,width*.61,range(.53,.99),glow)
     }
   }
@@ -530,17 +543,17 @@ function plant(env) {
       const x=cx+f*Math.cos(a),z=cz+f*Math.sin(a)*.69+(x-cx)*d*.65
       if(edge(x,z)<.48||trail(x,z)<1.31||Math.hypot(x+1.9,z-19)<1.57||occupied(x,z))continue
       const lum=range(.91,1.11)*(1-.22*shade(x,z))
-      flower(x,z,base*range(.68,1.19),r()<.14?0:hue,lum)
+      flower(x,z,base*range(.68,1.19),r()<.048?0:hue,lum)
     }
   }
   const banks=[
-    [-2.12,35.31,1.54,.83,0,26],[1.90,35.64,1.23,.92,0,25],
-    [-3.25,31.64,1.08,.86,1,16],[.96,32.22,1.45,.79,1,25],
-    [-5.27,29.22,1.53,.73,0,21],[-1.46,26.52,1.51,.83,0,24],
-    [-3.17,20.85,1.03,.67,0,15],[-.25,18.4,1.05,.71,1,21],
-    [-11.82,10.4,1.42,.84,3,25],[-6.08,9.48,1.21,.85,2,22],
+    [-2.18,35.48,1.09,.98,3,34],[1.97,35.56,1.18,.88,0,25],
+    [-3.25,31.64,1.11,.82,0,20],[1.06,32.22,1.51,.86,3,37],
+    [-5.27,29.22,1.53,.73,0,21],[-1.46,26.52,1.51,.83,3,32],
+    [-3.17,20.85,1.03,.67,0,15],[-.18,18.6,.86,.83,2,32],
+    [-11.82,10.4,1.42,.84,3,25],[-5.9,9.4,1.11,.86,3,41],[-3.98,8.98,.94,.74,3,26],[-1.73,10.49,.82,.66,0,21],
     [-6.59,-10.6,1.68,.93,0,22],[-9.1,-14.2,1.82,.84,1,20],
-    [5.1,-16.51,2,.72,1,25],[11.5,-23,2.67,.92,0,36],
+    [5.1,-16.51,2,.79,2,39],[11.5,-23,2.67,.92,0,36],
     [-4,-46.1,1.85,.77,2,24],[-16,-40,2,.9,0,26]
   ]
   for(const [cx,cz,radius,h,hue,count] of banks){
@@ -551,8 +564,8 @@ function plant(env) {
       if(edge(x,z)<.46||trail(x,z)<1.25||Math.hypot(x+1.9,z-19)<1.45||occupied(x,z,.04))continue
       const lum=range(.91,1.14)*(1-.2*shade(x,z))
       if(i%3===0)patch(x,z,i%2?5:0,.84,h*range(.48,.86),lum)
-      if(i%5===0)patch(x,z,i%2?12:13,.65,h*range(1.,1.39),lum)
-      flower(x,z,h*range(.61,1.23),r()<.84?hue:hue===0?1:0,lum,range(-1.61,1.62))
+      if(i%5===0)patch(x,z,i%2?6:5,.53,h*range(.48,.79),lum)
+      flower(x,z,h*range(.61,1.23),r()<.93?hue:hue===0?3:0,lum,range(-1.61,1.62))
     }
   }
   return {tufts,stems}
@@ -560,6 +573,7 @@ function plant(env) {
 
 export function init(env) {
   const {T,scene,light,mobile,camera}=env
+  const trim=parterre(env)
   const {tufts,stems}=plant(env)
   const shared={
     plate:{value:herbarium(T)},clock:{value:0},wind:{value:0},
@@ -591,14 +605,14 @@ export function init(env) {
   const grassData=new Float32Array(tufts)
   const grass=batch('山风 · 草甸与花穗',tuft,new Float32Array(tufts.length),material({PATCH:1}),true)
   const detail=material({}),flat=material({LOW:1})
-  const maxFans=mobile?504:1320
+  const maxFans=mobile?514:1344
   const fans=batch('草径 · 近景草尖',sweetgrass(T),new Float32Array(maxFans*8),detail,true)
   const groups=stems.map((items,k)=>{
-    const cap=Math.min((mobile?[125,58]:[275,128])[k],items.length/8)
+    const cap=Math.min((mobile?[89,44,74,32]:[188,89,172,77])[k],items.length/8)
     return {
       data:new Float32Array(items),cap,hist:new Uint16Array(48),ring:new Uint8Array(items.length/8),
-      near:batch('琥珀花 · 花冠与花蕊',windflower(T,k,true),new Float32Array(cap*8),detail,true),
-      far:batch('琥珀花 · 远景',windflower(T,k,false),new Float32Array(items.length),flat,true)
+      near:batch('滨菊与长春花 · 花冠与花蕊',windflower(T,k%2,true,k>1),new Float32Array(cap*8),detail,true),
+      far:batch('滨菊与长春花 · 远景',windflower(T,k%2,false,k>1),new Float32Array(items.length),flat,true)
     }
   })
   // Moving LOD budget shared by all walks. No uploads when standing still;
@@ -648,7 +662,7 @@ export function init(env) {
         const off=w>1.06?(j?-.226:.25):.163*Math.sin(gx*41.4+gz*7.1)
         const p=fanCount++*8
         data[p]=gx+dx*off
-        data[p+1]=grassData[i+1]+h*.072+.024+off*grassData[i+5]
+        data[p+1]=grassData[i+1]+h*.089+.025+off*grassData[i+5]
         data[p+2]=gz+dz*off
         data[p+3]=scale
         data[p+4]=j?b:a
@@ -680,6 +694,7 @@ export function init(env) {
   }
   select()
   return ({t})=>{
+    trim(env)
     shared.clock.value=env.reduced?0:t
     shared.wind.value=env.reduced?0:light.wind
     shared.day.value=light.sun

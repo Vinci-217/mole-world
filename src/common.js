@@ -2,7 +2,7 @@ import {random} from './layout.js'
 // The four independent random channels are sampled through hardware filtering,
 // not rehashed at every pixel. Different octave rotations prevent square tiling.
 export function studio(env){
- const {T,light,scene,skyLight,sunLight}=env, seed=random(4936813)
+ const {T,light,scene,skyLight,sunLight,renderer}=env, seed=random(4936813)
  const bytes=Uint8Array.from({length:256*256*4},()=>seed()*256)
  const tex=new T.DataTexture(bytes,256,256,T.RGBAFormat)
  tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.magFilter=T.LinearFilter
@@ -24,24 +24,59 @@ export function studio(env){
   // same quadrant at the start of night, avoiding a flipping shadow frustum.
   const night=1-dawn(-.34,.23,solar), e=1-dawn(.1,.86,Math.abs(solar))
   const angle=(phase-.5)*Math.PI*1.85
-  dir.set(-Math.sin(angle),.13+.99*Math.max(0,solar)+.3*night,-.54-.4*e).normalize()
+  // The key travels outside the gate, raking across the south-facing
+  // limestone. Night reflection comes from the opposite side of the creek.
+  dir.set(Math.sin(angle),.22+1.15*Math.max(0,solar)+.31*night,.715-.20*solar).normalize()
   if(night>.7)dir.lerp(tmpDir,dawn(.7,1,night)).normalize()
   light.phase=phase;light.sun=1-night;light.night=night;light.wind=.57+Math.sin(time*.31)*.12+.1*Math.sin(time*.76)
-  blend(light.fog,0xb2cee8,0xece0bf,0x223951,e,night)
-  blend(light.color,0xfff5dd,0xffce8a,0xb7d5fa,e,night)
-  blend(light.sky,0x397aaa,0x477a9f,0x09152f,e,night)
-  blend(skyLight.color,0xbcd7f5,0x9ac1f8,0x739ad4,e,night)
-  blend(skyLight.groundColor,0xaf9275,0x9e876f,0x586379,e,night)
+  blend(light.fog,0x9accf8,0xa6c9ec,0x18305b,e,night)
+  blend(light.color,0xfff5dd,0xffd694,0x97c9ff,e,night)
+  blend(light.sky,0x147ceb,0x2f76db,0x051332,e,night)
+  blend(skyLight.color,0xb4d8ff,0xabcafa,0x7dbdff,e,night)
+  blend(skyLight.groundColor,0xcaa989,0xbda488,0x5f7192,e,night)
   sunLight.color.copy(light.color)
-  sunLight.intensity=3.47+2.02*e-night*(2.73+e*2.02)
-  skyLight.intensity=1.33-.34*e-night*.43
+  sunLight.intensity=3.54+1.26*e-night*(2.70+1.26*e)
+  skyLight.intensity=1.29-.18*e-night*.53
   scene.fog.color.copy(light.fog)
-  scene.fog.density=.00735+e*.0001+night*.003
+  scene.fog.density=.0033+e*.00040+night*.00165
+  renderer.toneMappingExposure=1.075+.105*night+.035*e
   frame.sunFlux.value=1-night;frame.moonFlux.value=night;frame.amber.value=e
   frame.airTime.value=time;frame.lum.value.set(skyLight.intensity/Math.PI,sunLight.intensity/Math.PI)
  }
- const tmpDir=new T.Vector3(-.42,.65,-.71).normalize()
+ const tmpDir=new T.Vector3(.115,.288,-.938).normalize()
  function dawn(a,b,x){const k=Math.min(1,Math.max(0,(x-a)/(b-a)));return k*k*(3-2*k)}
+}
+// Work on linear radiance before the browser's sRGB transfer function.
+// This goes through Three's tone mapper, not the CSS canvas. Thus mirrors
+// stay linear, and the PNG camera and the visitor see the same colours.
+export function grade(T,renderer){
+ const key='vec3 CustomToneMapping( vec3 color ) { return color; }'
+ const grade=`
+ vec3 CustomToneMapping(vec3 color) {
+  vec3 c=max(vec3(0.),color)*toneMappingExposure;
+  float y=dot(c,vec3(.2126,.7152,.0722));
+  // Keep whites neutral and preserve the red/blue pigment in flowers.
+  float vivid=(max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b)))/max(.021,y);
+  float amount=.15-.11*smoothstep(.4,1.94,vivid);
+  c=max(vec3(.0002),mix(vec3(y),c,1.+amount));
+  // Dye the toe cool, not black. Warmth is supplied by actual lighting.
+  c*=mix(vec3(.83,.975,1.09),vec3(1.022,1.008,.99),smoothstep(.012,.27,y));
+  c*=.78+.35*smoothstep(.017,.32,y);
+  c+=vec3(.0005,.0014,.0031)*(1.-smoothstep(.004,.08,y));
+  // One compressive shoulder across channels rather than clipping each.
+  float high=max(c.r,max(c.g,c.b));
+  if(high>.755){
+    float h=high-.755;
+    float roll=1.-.245/(1.+h*5.);
+    c*=roll/high;
+    c=mix(c,vec3(roll),.45*h/(1.9+h));
+  }
+  return c;
+ }
+ `
+ const chunks=T.ShaderChunk
+ chunks.tonemapping_pars_fragment=chunks.tonemapping_pars_fragment.replace(key,grade)
+ renderer.toneMapping=T.CustomToneMapping
 }
 export const air=`
 uniform sampler2D dustTex;
@@ -60,17 +95,18 @@ float rough(vec2 p){
  return dot(vec3(dn(p).r,dn(twirl*s).g,dn(s*2.14).b),vec3(.55,.3,.15));
 }
 vec3 highHaze(vec3 ray){
- float rise=smoothstep(-.06,.58,ray.y);
+ float rise=smoothstep(-.06,.62,ray.y);
  float facing=sat(dot(ray,sunDir));
- return mix(airColor,skyColor,.24+rise*.72)+sunColor*(.27-.22*moonFlux)*pow(facing,7.)*(1.-rise*.42);
+ return mix(airColor,skyColor,.16+rise*.8)+sunColor*(.23-.213*moonFlux)*pow(facing,8.)*(1.-rise*.42);
 }
 vec3 horizon(vec3 color,vec3 pos){
  vec3 delta=pos-cameraPosition,ray=normalize(delta);
  float distance=length(delta);
- float altitude=smoothstep(3.,34.,pos.y);
- float veil=exp(-max(0.,distance-24.)*(.00435+.00063*amber))*(.99+.21*altitude);
- float base=sat(veil*(.73+.36*altitude));
- return mix(highHaze(ray),color,sat(base));
+ float altitude=smoothstep(4.,46.,pos.y);
+ float opticalDepth=max(0.,distance-23.)*(.00203+.00016*amber+.0008*moonFlux);
+ float base=exp(-opticalDepth*(1.17-.29*altitude));
+ vec3 tint=mix(highHaze(ray),skyColor,.42+.20*altitude);
+ return mix(tint,color,sat(base));
 }
 `
 export const outColor=`

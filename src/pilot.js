@@ -3,15 +3,16 @@ const $=id=>document.getElementById(id)
 const state=document.body.dataset
 const face=(x,z,tx,tz)=>Math.atan2(x-tx,z-tz)
 const turn=(a,b,w)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*w
-const labels=[['石门',7],['春坡',24],['溪岸',34],['涟漪桥',54],['枫影',74],['花径',99],['山岚',115],['望川',1e3]]
+const labels=[['蔷薇拱门',7],['春坡',24],['溪岸',34],['涟漪桥',54],['庄园草坪',74],['花径',99],['东坡',115],['玻璃花房',1e3]]
 const shots={
  gate:[0,38,.13,-.112],slope:[-5,27,.025,-.139],
+ vine:[-6.57,22.23,-.237,-.017],
  friend:[-4.97,19.23,-1.47,-.207],
  bridge:[-8.63,11.44,.047,.022],
  stream:[-1.75,9.35,.86,-.114],
  grove:[1.23,-18.15,-1.6,.128],
- ridge:[7,-43,2.73,-.14],
- end:[-15.3,-40.2,.98,.336]
+ manor:[-10.8,-11.4,.34,.255],ridge:[7,-43,2.73,-.14],
+ end:[-13.5,-39,.98,.35]
 }
 function nearby(env,p){
  let found=Infinity, best=null
@@ -25,13 +26,13 @@ export function pilot(env){
  const {camera,player:p,ground,at,length,walkable,mobile,reduced,toast,canvas,unlock}=env
  const keys=new Set(),pending=new Map(),pad=$('pad'),joy=$('joy'),walk=$('walk'),use=$('use')
  const sense=mobile?.0053:.0036
- const hint=$('hint'),where=$('where'),help=$('helpText')
+ const hint=$('hint'),where=$('where'),help=$('helpText'),views=$('views'),viewButton=$('viewButton')
  let hop=0,distance=0,automatic=false,targetYaw=0,targetPitch=0,lean=0,step=0
  let movementX=0,movementZ=0,viewID=null,moveID=null,cx=0,cy=0,touchTime=0,dx=0,dy=0
  let focus=null,go=0,label='',turnBack=0
  const controlKey='KeyW KeyA KeyS KeyD ArrowUp ArrowDown ArrowLeft ArrowRight KeyR KeyT KeyG KeyP KeyE KeyH ShiftLeft ShiftRight KeyV'.split(' ')
  if(mobile||innerWidth<=720)hint.textContent='左侧移动　·　右侧环顾　·　轻点脚印漫步'
- help.textContent=mobile||innerWidth<=720?'拖动左侧摇杆行走，右手滑动环顾。\n点脚印沿路漫步，再点可停下。\n太阳换时辰，相机存图，小屋回石门。':'WASD  行走　·　Shift  快走　·　拖动环顾\n↑ ↓  前后　·　← →  转身　·　E  互动\nG  漫步　·　T  时辰　·　M  原曲\nR  回石门　·　P  存图　·　V  隐藏界面'
+ help.textContent=mobile||innerWidth<=720?'拖动左侧摇杆行走，右手滑动环顾。\n点脚印沿路漫步，再点可停下。\n太阳换时辰，相机存图，小屋回拱门。':'WASD  行走　·　Shift  快走　·　拖动环顾\n↑ ↓  前后　·　← →  转身　·　E  互动\nG  漫步　·　T  时辰　·　M  原曲\nR  回拱门　·　P  存图　·　V  隐藏界面'
  function toggleAuto(on){
   automatic=on;walk.classList.toggle('on',on)
   walk.setAttribute('aria-pressed',String(on))
@@ -59,7 +60,7 @@ export function pilot(env){
  }
  function place(key){
   toggleAuto(false)
-  const [x,z,yaw,pitch]=shots[key]||shots.gate
+  const [x,z,yaw,pitch]=(key==='manor'&&innerWidth/innerHeight<.82)?[-9.18,-5.28,.364,.185]:(shots[key]||shots.gate)
   p.x=x;p.z=z;p.y=ground(x,z);p.yaw=targetYaw=yaw;p.pitch=targetPitch=pitch
   lean=0;step=0;hop=0;locate();sync()
   state.view=key
@@ -80,13 +81,22 @@ export function pilot(env){
   touchTime=performance.now()
  }
  function interact(){if(focus){toggleAuto(false);focus.callback()}}
- function toggleHelp(){help.hidden=!help.hidden}
+ function toggleHelp(){views.hidden=true;viewButton.setAttribute('aria-expanded','false');help.hidden=!help.hidden}
+ function closeViews(){if(!views.hidden){views.hidden=true;viewButton.setAttribute('aria-expanded','false')}}
+ viewButton.onclick=()=>{help.hidden=true;views.hidden=!views.hidden;viewButton.setAttribute('aria-expanded',String(!views.hidden))}
+ views.addEventListener('click',e=>{
+  const key=e.target.closest('button')?.dataset.shot
+  if(!Object.hasOwn(shots,key))return
+  if(location.hash!=='#'+key)location.hash=key
+  place(key);closeViews();viewButton.focus({preventScroll:true})
+ })
+ window.addEventListener('pointerdown',e=>{if(!e.target.closest('#views,#viewButton'))closeViews()})
  $('help').onclick=toggleHelp;walk.onclick=()=>toggleAuto(!automatic);$('home').onclick=home;use.onclick=interact
  $('tools').addEventListener('click',e=>{if(!e.target.closest('#help'))help.hidden=true})
  window.addEventListener('pointerdown',e=>{if(!e.target.closest('#music'))wake()},{capture:true})
  window.addEventListener('keydown',e=>{
   if(e.altKey||e.metaKey||e.ctrlKey||e.isComposing)return
-  if(e.code==='Escape'){toggleAuto(false);help.hidden=true;document.body.classList.remove('clean');return}
+  if(e.code==='Escape'){toggleAuto(false);help.hidden=true;closeViews();document.body.classList.remove('clean');return}
   if(!controlKey.includes(e.code))return
   if(e.code!=='ShiftLeft'&&e.code!=='ShiftRight')e.preventDefault()
   if(e.repeat)return
@@ -109,7 +119,7 @@ export function pilot(env){
  function release(){keys.clear();pending.clear();viewID=null;resetPad()}
  window.addEventListener('blur',release)
  document.addEventListener('visibilitychange',release)
- window.addEventListener('hashchange',()=>{const key=location.hash.slice(1)||'gate';if(key!==state.view)place(key)})
+ window.addEventListener('hashchange',()=>{const id=location.hash.slice(1);const key=Object.hasOwn(shots,id)?id:'gate';if(key!==state.view)place(key)})
  function stick(e){
   if(e.pointerId!==moveID)return
   const a=pad.getBoundingClientRect(),x=e.clientX-a.left-a.width*.5,y=e.clientY-a.top-a.height*.5
@@ -151,7 +161,7 @@ export function pilot(env){
    p.y=ground(p.x,p.z)
   }
  }
- place(location.hash.slice(1)||'gate')
+ {const id=location.hash.slice(1);place(Object.hasOwn(shots,id)?id:'gate')}
  return tick
  function tick(dt){
   if(dt>0)pending.clear()
@@ -168,12 +178,16 @@ export function pilot(env){
    turnBack-=dt
    if(turnBack<=0&&viewID==null){
     const arrival=smooth(length-9,length-2,distance)
-    const bearing=turn(face(p.x,p.z,ahead.x,ahead.z),face(p.x,p.z,-21,-44),arrival)
+    const facade=smooth(46,53,distance)*(1-smooth(57,67,distance))
+    const plaza=turn(face(p.x,p.z,ahead.x,ahead.z),face(p.x,p.z,-20,-25),facade*.77)
+    const bearing=turn(plaza,face(p.x,p.z,-21,-44),arrival)
     targetYaw=turn(targetYaw,bearing,1-Math.exp(-dt*2.7))
     const slope=Math.atan2(ground(ahead.x,ahead.z)-p.y,5.3)
-    targetPitch=mix(targetPitch,mix(clamp(slope*.65-.11,-.44,.10),.34,arrival),1-Math.exp(-dt*2.1))
+    const facadePitch=Math.atan2(10.9-(p.y+p.eye),Math.hypot(p.x+20,p.z+25))
+    const eyeLine=mix(clamp(slope*.65-.11,-.44,.10),facadePitch*.73,facade*.7)
+    targetPitch=mix(targetPitch,mix(eyeLine,.29,arrival),1-Math.exp(-dt*2.1))
    }
-   if(distance>length-.17){toggleAuto(false);toast('到了望川亭。四下看看吧。')}
+   if(distance>length-.17){toggleAuto(false);toast('到了玻璃花房。四下看看吧。')}
    else if(dt>0&&step>0&&oldX===p.x&&oldZ===p.z){toggleAuto(false);toast('绕过前面的石头，再点漫步')}
   } else {
    targetYaw+=(key('ArrowLeft')-key('ArrowRight'))*dt*1.64
@@ -196,7 +210,7 @@ export function pilot(env){
    const value=typeof focus.label==='function'?focus.label():focus.label
    use.hidden=!value;use.textContent=(mobile?'':'E　')+value
   }else if(!use.hidden)use.hidden=true
-  const landmark=labels.find(v=>v[1]>distance)?.[0]||'望川'
+  const landmark=labels.find(v=>v[1]>distance)?.[0]||'玻璃花房'
   if(landmark!==label){label=landmark;where.textContent=label}
   if(touchTime&&performance.now()-touchTime>5900)document.body.classList.add('quiet')
   state.x=p.x.toFixed(2);state.z=p.z.toFixed(2);state.yaw=p.yaw.toFixed(3);state.route=distance.toFixed(1)

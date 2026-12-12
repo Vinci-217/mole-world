@@ -1,12 +1,14 @@
 import * as T from 'three'
 import {createLayout,smooth,clamp,mix} from './layout.js'
-import {studio} from './common.js'
+import {studio,grade} from './common.js'
 import {pilot} from './pilot.js'
 import {init as botany} from './botany.js'
 import {init as atmosphere} from './atmosphere.js'
+import {village} from './hamlet.js'
 import {init as terrain} from './terrain.js'
 import {init as canopy} from './canopy.js'
 import {init as passage} from './passage.js'
+import {init as blossomArch} from './blossom-arch.js'
 import {init as fauna} from './fauna.js'
 import {init as river} from './river.js'
 import {init as airborne} from './airborne.js'
@@ -32,6 +34,7 @@ function start(){
  let renderer
  try{renderer=new T.WebGLRenderer({canvas,antialias:!mobile,alpha:false,powerPreference:'high-performance'})}
  catch(e){fail('此浏览器未启用 WebGL 2。\n请开启硬件加速，或在 Safari / Chrome 中打开。');return}
+ grade(T,renderer)
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
  renderer.shadowMap.autoUpdate=false
  // Night and daylight share a compact, moving directional shadow atlas. Fade
@@ -49,8 +52,8 @@ function start(){
  Object.assign(sunLight.shadow.camera,{left:-side,right:side,top:side,bottom:-side,near:1,far:165})
  sunLight.shadow.camera.updateProjectionMatrix()
  sunLight.castShadow=true;sunLight.shadow.mapSize.setScalar(mobile?1024:2048)
- sunLight.shadow.bias=-.00024;sunLight.shadow.normalBias=.035
- scene.fog=new T.FogExp2(0xeedef2,.0095)
+ sunLight.shadow.bias=-.000124;sunLight.shadow.normalBias=.022
+ scene.fog=new T.FogExp2(0xa2c7ee,.00375)
  const light={sun:1,night:0,phase:.68,dir:new T.Vector3(),color:new T.Color(),fog:new T.Color(),sky:new T.Color(),wind:.65}
  const player={x:0,z:38,pitch:-.175,yaw:.13,y:12,eye:1.67}
  let unlock
@@ -83,7 +86,7 @@ function start(){
  }
  resize();addEventListener('resize',resize)
  const control=pilot(env)
- const update=[atmosphere,passage,canopy,fauna,botany,terrain,airborne,music,river].map(f=>f(env)).filter(f=>typeof f==='function')
+ const update=[atmosphere,village,passage,blossomArch,canopy,fauna,botany,terrain,airborne,music,river].map(f=>f(env)).filter(f=>typeof f==='function')
  const focus=new T.Vector3(Infinity,Infinity,Infinity),sun=new T.Vector3()
  const center=new T.Vector3(),fwd=new T.Vector3()
  function shadow(){

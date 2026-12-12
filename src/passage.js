@@ -1,6 +1,7 @@
-// The cut-stone gallery and the tea road.
+// Cut limestone, slate roofs and ornamental ironwork.
 // All distances are in metres, and all geometry (including the carvings) is
 // built here. The keystone curve is the same curve the player walks on.
+import { estate } from './manor.js'
 import { clamp,mix,random } from './layout.js'
 const {sin,cos,PI,pow,sqrt,abs,max,min,hypot,floor}=Math, TAU=PI*2
 const X=[1,0,0],Y=[0,1,0],Z=[0,0,1]
@@ -13,7 +14,7 @@ const unit=p=>scale(p,1/(hypot(...p)||1))
 const cross=(p,q)=>[p[1]*q[2]-p[2]*q[1],p[2]*q[0]-p[0]*q[2],p[0]*q[1]-p[1]*q[0]]
 const seq=(n,f)=>Array.from({length:n},(_,i)=>f(i,n===1?0:i/(n-1)))
 const datum=(x,y,z)=>(u,v,w)=>[x+u,y+v,z+w]
-const ROCK=0,CEDAR=1,BRASS=2,PLANT=3,GLOW=4,SILK=5
+const ROCK=0,CEDAR=1,BRASS=2,PLANT=3,GLOW=4,WALL=6,SLATE=7,PANE=8
 
 // Periodic, hand-built material plate. R: cloudy stone colour; G: pore relief;
 // B: iron fissures; A: the loaded/dry strokes along the fibres of the wood.
@@ -52,18 +53,13 @@ function plate(T){
 function masonry(T,clock,dusk){
  const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.89,side:T.DoubleSide})
  const grain=plate(T)
- mat.name='花径 · 石理 / 檀纹 / 铜绿'
+ mat.name='花房 · 蚀石、板岩与弧面玻璃'
  mat.onBeforeCompile=s=>{
   Object.assign(s.uniforms,{pPlate:{value:grain},pDusk:dusk,pClock:clock})
   s.vertexShader='attribute vec4 pCraft;varying vec4 pFinish;varying vec3 pRock,pN;uniform float pClock;\n'+s.vertexShader
   s.vertexShader=s.vertexShader.replace('#include <begin_vertex>',`
    #include <begin_vertex>
-   pFinish=pCraft;pRock=position;pN=normal;
-   if(pCraft.x>4.5){
-    float l=pCraft.w*pCraft.w;
-    transformed.x+=l*(.085*sin(2.65*pClock-pCraft.w*4.8)+.042*sin(4.4*pClock-pCraft.w*2.0));
-    transformed.z+=l*(.12+.085*sin(2.18*pClock-pCraft.w*3.85+pCraft.y));
-   }
+   pFinish=pCraft;pRock=(modelMatrix*vec4(position,1.)).xyz;pN=mat3(modelMatrix)*normal;
   `)
   s.fragmentShader=`
    varying vec4 pFinish;
@@ -76,11 +72,22 @@ function masonry(T,clock,dusk){
    `+s.fragmentShader
   s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>',`
    #include <color_fragment>
-   vec3 toPaper=vec3(1.72-abs(pRock.x+9.),2.54-pRock.y,8.64-abs(pRock.z));
-   float bounce=pow(max(0.,1.-.087*dot(toPaper,toPaper)),3.)*pDusk;
-   toPaper.xz*=2.*step(vec2(-9.,0.),pRock.xz)-1.;
-   float facing=dot(pN,normalize(toPaper+vec3(0.,.00001,0.)));
+   vec3 toLamp=vec3(1.72-abs(pRock.x+9.),2.54-pRock.y,8.64-abs(pRock.z));
+   float bounce=pow(max(0.,1.-.087*dot(toLamp,toLamp)),3.)*pDusk;
+   toLamp.xz*=2.*step(vec2(-9.,0.),pRock.xz)-1.;
+   float facing=dot(pN,normalize(toLamp+vec3(0.,.00001,0.)));
    bounce*=.105+.895*max(facing,0.);
+   // Baked pools of light stay local to the porch, pear gate and orrery.
+   if(pDusk>.0001){
+    vec3 door=vec3(abs(pRock.x+21.9)-1.705,pRock.y-8.49,pRock.z+24.297);
+    vec3 doorArch=vec3(pRock.x+21.9,pRock.y-9.33,pRock.z+24.963);
+    vec3 gateLamp=pRock-vec3(-2.133,14.448,34.651);
+    vec3 orb=pRock-vec3(-21.,9.936,-44.);
+    bounce+=pDusk*(1.86*pow(max(0.,1.-.21*dot(door,door)),3.)
+     +.73*pow(max(0.,1.-.177*dot(doorArch,doorArch)),3.)
+     +1.33*pow(max(0.,1.-.161*dot(gateLamp,gateLamp)),3.)
+     +.94*pow(max(0.,1.-.057*dot(orb,orb)),3.));
+   }
    vec3 planeWeights=pN*pN;
    planeWeights*=planeWeights;
    planeWeights/=max(dot(planeWeights, vec3(1.)),.0001);
@@ -122,15 +129,66 @@ function masonry(T,clock,dusk){
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.023,.195,.166),weather);
     relief=.001*a.g;
    }else if(materialID>3.5&&materialID<4.5){
-    float rib=cos(128.*pRock.y);
-    float paper=texture2D(pPlate,pRock.xy*8.).g;
-    float glow=(1.20-.68*pow(abs(pFinish.w-.5)*2.,2.))*(.935+.115*paper-.065*rib);
-    totalEmissiveRadiance+=vec3(.98,.385,.068)*glow*(.52+pDusk*1.43);
-   }else if(materialID>4.5){
-    float u=pFinish.z,v=pFinish.w;
-    float stitch=1.-smoothstep(.008,.03,min(abs(u-.13),abs(u-.87)));
-    stitch=max(stitch,1.-smoothstep(.01,.025,abs(v-.9)));
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.75,.38,.11),stitch*.95);
+    vec2 lampUV=pFinish.zw;
+    float sparkle=1.06-.26*pow(abs(lampUV.y-.5)*2.,2.);
+    totalEmissiveRadiance+=vec3(1.,.50,.12)*sparkle*(.49+pDusk*1.82);
+   }else if(materialID>5.5&&materialID<6.5){
+    // Running-bond courses, linked to the bridge crown where it rises.
+    vec4 rock=mineral(pRock*vec3(.52,.61,.58),planeWeights);
+    vec4 fine=mineral(pRock*1.73,planeWeights);
+    float riverWall=step(-9.18,pRock.z)*step(pRock.z,9.18);
+    float h=pRock.y-riverWall*(2.65-.02037*pRock.z*pRock.z);
+    vec2 st=abs(pN.z)>.65?pRock.xy:pRock.zy;
+    st.y=h;
+    st=mix(st,pRock.xz,step(.76,abs(pN.y)));
+    vec2 t=st/(vec2(.67,.323)*pFinish.y)+.021*(rock.rg-.5)+.011*(fine.rg-.5);
+    float aa=clamp(fwidth(t.x)+fwidth(t.y)*.63,.01,.65);
+    float row=floor(t.y);
+    t.x+=fract(sin(row*.319)*11.1)*.18+mod(row,2.)*.5;
+    float shift=texture2D(pPlate,(floor(t)+.5)/256.).g-.5;
+    vec2 d=abs(fract(t)-.5);
+    float dist=min((.5-d.x)*2.06,.5-d.y);
+    float mark=(1.-smoothstep(.018,.041+aa*.43,dist))*(1.-smoothstep(.14,.45,aa));
+    float faceLift=1.+.27*shift+.28*(rock.r-.5)+.22*(fine.g-.5)-.085*rock.b;
+    diffuseColor.rgb*=faceLift*(1.-.43*mark);
+    if(pRock.z < -21. && pRock.x < -13.39){
+     float eaves=1.-smoothstep(.026,.68,abs(pRock.y-10.71));
+     float sill=1.-smoothstep(.012,.24,abs(pRock.y-6.30));
+     diffuseColor.rgb*=1.-.39*eaves-.19*sill;
+    }
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.73,.67,.51),.19*smoothstep(.71,.9,fine.r)*rock.g);
+    relief=.0105*(.57*rock.r+.27*fine.g+.11*fine.r-.87*mark);
+   }else if(materialID>6.5&&materialID<7.5){
+    // Individual staggered slate scales and a raised, shadowed drip edge.
+    vec2 q=pFinish.zw/vec2(.289,.219);
+    vec4 stone=texture2D(pPlate,pFinish.zw*.52);
+    q+=.021*(stone.rg-.5);
+    float aa=clamp(fwidth(q.x)+fwidth(q.y)*.43,.005,.9);
+    q.x+=.5*mod(floor(q.y),2.);
+    float shift=texture2D(pPlate,(floor(q)+.5)/256.).r-.5;
+    vec2 d=fract(q);
+    float lip=1.-smoothstep(.019,.041+aa*.3,min(min(d.x,1.-d.x)*1.26,d.y-.16*pow(abs(d.x-.5)*2.,6.)));
+    float sharp=1.-smoothstep(.29,.82,aa);
+    float scale=1.+.62*shift+.55*(stone.r-.5)+.16*(stone.g-.5);
+    diffuseColor.rgb*=scale*mix(.97,1.15-.23*d.y-.46*lip,sharp);
+    diffuseColor.rgb+=vec3(.035,.044,.025)*smoothstep(.63,.91,shift*.63+stone.g);
+    relief=.015*(1.-d.y-.8*lip)*sharp+.002*stone.g;
+   }else if(materialID>7.5){
+    // Parallax in the warm rooms behind the leaded windows; the reflection
+    // moves with the observer rather than being printed on each pane.
+    vec3 eye=normalize(pRock-cameraPosition);
+    vec3 rr=reflect(eye,normalize(pN));
+    float cloud=texture2D(pPlate,rr.xz*.68+vec2(.35,.8*rr.y)).r;
+    vec2 st=pFinish.zw;
+    float sunlit=smoothstep(-.26,.66,rr.y+.52*(cloud-.5));
+    float room=smoothstep(.28,.42,pFinish.y);
+    float edge=1.-smoothstep(.0,.2,min(st.x,1.-st.x));
+    float sash=.46+.54*pow(abs(sin(26.*st.x+eye.x*4.+st.y*1.1)),.75);
+    vec3 daylight=mix(vec3(.019,.050,.052),vec3(.19,.37,.43),sunlit);
+    daylight+=vec3(.18,.19,.12)*edge*sash;
+    float glow=(.22+.61*room)*(.75+.35*st.y-.19*edge*sash);
+    totalEmissiveRadiance+=mix(daylight,vec3(1.,.437,.098)*glow,pDusk);
+    diffuseColor.rgb*=.26; 
    }
   `)
   s.fragmentShader=s.fragmentShader.replace('#include <roughnessmap_fragment>',`
@@ -138,6 +196,7 @@ function masonry(T,clock,dusk){
    totalEmissiveRadiance+=vec3(.79,.35,.083)*diffuseColor.rgb*bounce;
    if(materialID>.5&&materialID<1.5)roughnessFactor=.72;
    if(materialID>1.5&&materialID<2.5)roughnessFactor=.43+.25*weather;
+   if(materialID>6.5)roughnessFactor=materialID>7.5?.21:.6;
   `).replace('#include <metalnessmap_fragment>',`
    #include <metalnessmap_fragment>
    if(materialID>1.5&&materialID<2.5)metalnessFactor=.28-.24*weather;
@@ -153,7 +212,7 @@ function masonry(T,clock,dusk){
    normal=normalize(normal-clamp(deltaR/max(abs(detR),1.e-9),-.32,.32));
   `)
  }
- mat.customProgramCacheKey=()=> 'tea-road-02'
+ mat.customProgramCacheKey=()=> 'estate-limestone-06'
  mat.addEventListener('dispose',()=>grain.dispose())
  return mat
 }
@@ -165,12 +224,12 @@ export function init(env){
   if(!colors.has(c))colors.set(c,new T.Color(c).toArray())
   return colors.get(c)
  }
- const sandstone=[0xbcb193,0xc3b398,0xaead91,0xb5ad96,0xa8aa99,0xc2b69d],
-  granite=[0x969488,0xb0a47f,0x89918b,0xa7a486,0xa1a496,0xbfb599],
+ const sandstone=[0xe4cfa8,0xead4ae,0xdbc9ae,0xe2cfaa,0xe9cfad,0xf0d8b3],
+  granite=[0xb5a793,0xc9b48f,0xc2b398,0xbaac93,0xc6b591,0xd8c4a8],
   darks=[0x647872,0x6e736b,0x747a69,0x62706c,0x71766d],
   heartwood=[0x774729,0x8a5033,0x90472d,0x8f5738,0x774630],
   cedar=[0xb67446,0xb3794d,0xc18752,0xa06641,0xad6b42],
-  brass=0xc69950, bronze=0x975a32, jade=0x347969, eaves=0x275858
+  brass=0xe3b357, bronze=0xa2673c, jade=0x34635e, eaves=0x1f393a
  const clock={value:0},dusk={value:0},mat=masonry(T,clock,dusk)
  let pos=[],norm=[],rgb=[],finish=[],index=[]
  const flush=(name,cast=true)=>{
@@ -327,47 +386,6 @@ export function init(env){
    leaf(p,[s*.71*sin(a),s*f(.5,1.17),s*.7*cos(a)],-s*f(.46,.94),s*f(.07,.16),pick(lichen))
   }
  }
- function ribbon(p,span,length,turn,c){
-  const rows=seq(16,(_,s)=>seq(5,(_,u)=>{
-   const a=turn+.53*sin(7*s),w=span*(u-.5)*(.67+.33*sqrt(s))
-   return add(p,[sin(s*6.4)*.036+s*s*.065+cos(a)*w,-length*s+max(s*12-11,0)*.048*(1-abs(u-.5)*2),sin(a)*w+.037*sin(8*s)+.012*sin(PI*u)])
-  }))
-  sweep(rows,set(c,SILK,turn),null,false,false)
- }
- function bell(p){
-  // Flared hexagonal lip, green patina, a loose clapper and two silk tails.
-  spindle(p,[[0,.022],[.046,.035],[.105,.13],[.155,.173],[.19,.15],[.25,.042]],brass,BRASS,10,.54)
-  spindle(p,[[.11,.141],[.155,.16],[.17,.15],[.28,.072],[.31,.043]],jade,BRASS,10,.6)
-  spindle(p,[[.14,.176],[.155,.18],[.165,.178]],brass,BRASS,10)
-  spindle(p,[[.235,.09],[.247,.092],[.26,.081]],brass,BRASS,10)
-  spindle(p,[[-.135,.019],[-.116,.037],[-.08,.043],[.02,.018]],bronze)
-  wire([at(p,Y,-.19),at(p,Y,.07)],.007,0x573422)
-  ribbon(at(p,Y,-.162),.105,.56,-.26,0xa92d21)
-  ribbon(at(p,Y,-.144),.066,.415,.91,0xb74724)
- }
- const r0=3.35,w0=1.08,zc=34.58,xc=-.38,ys=12.74
- const gate=(angle,r,z)=>[xc-r*cos(angle),ys+r*sin(angle),zc+z]
- const left=xc-r0-w0/2,right=3.31,zr=33.74
- block(left,zc,.89);block(right,zr,.89)
- for(const [x,z,d] of [[left,zc,1],[right,zr,-1]]){
-  const y=ground(x,z)
-  ashlar(datum(x,ys-1.96,z),1.72,2.03,1.64,.12,pick(darks),.53,.89)
-  ashlar(datum(x,ys-1.01,z),1.85,.26,1.84,.093,0x95977b,.42,.46)
-  ashlar(datum(x,ys-.565,z),1.3,.7,1.39,.071,0xb1a486,.32,.6)
-  ashlar(datum(x,ys-.176,z),1.47,.228,1.61,.073,0x728782,.38,.4)
-  ashlar(datum(x,ys-.047,z),1.29,.112,1.53,.035,0xbab297,.36,.38)
-  for(let j=0;j<9;j++){
-   const a=f(-.77,1.91),b=f(.68,1.15),u=x+cos(a)*b*d,v=z+sin(a)*b,l=f(.23,.62)
-   outcrop(u,v,l,l*1.4,l*.76);if(j%2===0)fronds([u,ground(u,v)+.12,v+.15],9,.44)
-  }
-  outcrop(x-d*.8,z+.39,1.08,1.67,1.26)
-  block(x-d*1.12,z+.45,.94)
-  for(let j=0;j<6;j++){
-   const u=x+d*(.703+f(-.044,.07)),v=z+f(-.62,.67)
-   ivy([u,ys+.08,v],[d*.194,f(-1.05,-.56),.13])
-  }
-  shade?.(x,z,2.36,.48)
- }
  // A bronze flower in a dark backing plate. Its petals are hollow, cut
  // individually and tilted into the plane of the masonry they sit on.
  function blossom(p,a,b,r){
@@ -389,60 +407,123 @@ export function init(env){
   spindle(p,[[.081,.193],[.17,.174],[.22,.067]],jade,BRASS,10,.66,
     (u,t,h)=>local(t*cos(u),t*sin(u),h))
  }
- // Taper the first corbel at the fractured end of the old wall.
- ashlar((u,v,w)=>[right+u-.08*v,ys+.58+v-.21*u+.14*w,zr+w],1.13,1.48,1.38,.117,0xa9a381,.49,1.25)
- ashlar((u,v,w)=>[right+u+.12,ys+1.39+v-.31*u+.13*w,zr+w],.87,.35,1.2,.13,0x84866b,.52,1.13)
- const medallionY=ys+.648
- blossom([right-.617,medallionY,zr+.018],Z,Y,.422)
- for(let j=0;j<15;j++){
-  const p=[right+f(-.58,-.28),ys+1.62,zr+f(-.49,.55)]
-  fronds(p,5,.33)
-  if(j%2===1)ivy(p,[-.255,-f(.42,1.14),f(0,.16)],.07)
+ // Planar inset pieces share one VBO with the carving sweeps. The metre
+ // coordinates on slate stay in roof space; those on leaded glass span 0…1.
+ function face(A,B,C,D,color,kind=0,wear=.1,light=1,uv=null) {
+  const n=unit(cross(sub(B,A),sub(D||C,A))),base=pos.length/3,style=set(color,kind,wear)
+  const corners=D?[A,B,C,D]:[A,B,C]
+  const coords=uv||[[0,0],[1,0],[1,1],[0,1]]
+  for(let i=0;i<corners.length;i++)point(corners[i],n,style,Array.isArray(light)?light[i]:light,...coords[i])
+  index.push(base,base+1,base+2)
+  if(D)index.push(base,base+2,base+3)
  }
- for(let j=0;j<18;j++){
-  const t=f(-.42,.42),u=right+t,v=zr+f(.21,.56),p=[u,ys+1.54-.31*t,v]
-  fronds(p,6,.32)
-  if(j%3===0)ivy(add(p,[-.06,.03,.07]),[-.23,f(-1.2,-.36),.14],.088)
- }
- const angles=[0,.245,.45,.712,.955,1.17,1.36]
- for(let j=0;j<angles.length-1;j++){
-  const a=angles[j],b=angles[j+1],m=(a+b)*.5,r=r0+w0*.5
-  const arch=(u,v,w)=>gate(m+v/r,r-u,w)
-  const length=(b-a)*r+.035
-  ashlar(arch,w0+(j===5?.18:0),length,1.35,.084,j===5?0xb9b9a2:pick(sandstone),.32,.83)
-  for(const side of [-1,1]){
-   ashlar((u,v,w)=>arch(u+.427,v,w+side*.67),.21,length+.011,.139,.034,0x86938c,.3,.24)
-   ashlar((u,v,w)=>arch(u-.376,v,w+side*.676),.115,length,.145,.027,0xb4aa87,.35,.17)
+ const lights=[],iron=0x263e3e,oldGold=0xd2a35c
+ function lamp(x,y,z,scale=1,hanging=false){
+  const p=[x,y,z],n=6,point=(a,r,h)=>[x+r*scale*cos(a),y+h*scale,z+r*scale*sin(a)]
+  const item=(spec,c,k=BRASS)=>spindle(p,spec.map(([h,r])=>[h*scale,r*scale]),c,k,n,.16)
+  lights.push([x,y+.37*scale,z])
+  item([[0,.104],[.052,.154],[.09,.146],[.124,.091],[.158,.169],[.198,.175]],iron)
+  item([[.162,.176],[.174,.181],[.190,.179]],oldGold)
+  item([[.194,.154],[.604,.221]],0xefcc88,GLOW)
+  for(let i=0;i<n;i++){
+   const a=i*TAU/n
+   wire([point(a,.165,.189),point(a,.228,.607)],.016*scale,iron,BRASS,5)
+   wire(seq(7,(_,t)=>add(lerp(point(a,.206,.455),point(a+TAU/n,.206,.455),t),[0,.106*scale*sqrt(max(0,1-(2*t-1)**2)),0])),.009*scale,iron,BRASS,4)
   }
-  // The shallow relief of a curling fern, fitted to the face of each block.
-  const curl=seq(24,(_,s)=>{
-   const a=1.57+s*TAU*1.25,rad=.19*(1-.89*s)
-   return arch(.01+rad*cos(a),.044+rad*sin(a),.687)
-  })
-  wire(curl,.026,0x4a7668,ROCK,6,.23)
-  wire(seq(12,(_,s)=>arch(.03+.08*sin(5.4*s),-.5*length+.28*s,.684)),.023,0x567866,ROCK,6,.23)
-  // Inner relief follows the arch rather than floating in front of it.
-  for(const edge of [-1,1]){
-   wire(seq(9,(_,s)=>arch(.561,length*(s-.5),edge*.447)),.028,0x727359,ROCK,6,.31)
-   wire(seq(9,(_,s)=>arch(.564,length*(s-.5),edge*.385)),.011,brass,BRASS,5,.47)
-  }
-  if(j===1)blossom(arch(.599,0,0),[0,0,-1],[sin(m),cos(m),0],.273)
-  if(j>2){
-   const p=arch(.484,.04,.731)
-   ivy(p,[.11,-f(.47,.99),.03])
-   for(let i=0;i<4;i++)fronds(arch(.33,f(-.19,.25),.739),7,.25)
+  item([[.585,.224],[.603,.254],[.642,.275],[.648,.274]],iron)
+  item([[.622,.273],[.636,.279]],oldGold)
+  item([[.646,.263],[.676,.207],[.761,.133],[.828,.066],[.848,.072]],iron)
+  item([[.849,.044],[.875,.063],[.896,.057],[.945,.014]],oldGold)
+  if(hanging){
+   wire(seq(13,(_,t)=>[x+.063*scale*sin(t*TAU),y+(.973+.064*cos(t*TAU))*scale,z]),.012*scale,iron,BRASS,5)
+   item([[-.094,.019],[-.055,.043],[-.026,.061],[.012,.054]],oldGold)
   }
  }
- for(let j=0;j<16;j++){
-  const p=gate(f(.02,.84),r0+w0*.29,.771)
-  ivy(p,[f(.11,.27),-f(.48,1.67),.03],.106)
-  fronds(p,4,.45)
- }
- const hook=gate(1.14,r0-.015,.32),chime=at(hook,Y,-1.284)
- wire([hook,at(chime,Y,.298)],.009,0x763f27)
- bell(chime)
- flush('听风残阙 · 花藤与青石')
 
+ // A low elliptical carriage gate, with bead-and-reel mouldings, urn reliefs
+ // carved in the reveals, cast spear-pickets and a single suspended gaslight.
+ const xc=-.38,zc=34.58,ys=13.29,rx=3.30,ry=2.91
+ const gate=(angle,r,d)=>[xc-(rx+r)*cos(angle),ys+(ry+r)*sin(angle),zc+d]
+ for(let dir of [-1,1]){
+  const x=xc+dir*rx,y=ground(x,zc),d=-dir
+  block(x,zc,.84)
+  ashlar(datum(x,10.95,zc),1.61,1.8,1.78,.054,pick(granite),.12,.45)
+  ashlar(datum(x,11.838,zc),1.65,.212,1.8,.056,pick(sandstone),.082,.13)
+  for(let i=0;i<3;i++){
+   const p=datum(x,12.119+.374*i,zc)
+   ashlar(p,1.259,.378,1.449,.033,pick(sandstone),.018,.27)
+  }
+  for(let [v,w,h] of [[12.9,1.337,.113],[12.991,1.39,.082],[13.098,1.445,.155],[13.218,1.544,.139]]){
+   ashlar(datum(x,v,zc),w,h,w+.149,.027,pick(sandstone),-.04,.14)
+  }
+  // Recessed niche with an actual relief urn and a six-petal stone rose.
+  const locate=(u,y,v)=>[x+d*(.635+v),y,zc+u]
+  ashlar((a,b,c)=>locate(c,12.407+b,a),.056,.906,.651,.021,0xb79e76,.02,.16)
+  for(let s of [-1,1]){
+   beam([locate(.317*s,11.917,.026),locate(.317*s,12.619,.026)],X,.044,.037,.013,0xf5e1b7,ROCK,.04)
+  }
+  for(let radius of [.28,.323]){
+   wire(seq(21,(_,t)=>locate(-cos(t*PI)*radius,12.586+sin(t*PI)*radius,.05)),.024,0xffe7bc,ROCK,6,.025)
+  }
+  const urn=locate(0,11.982,.07)
+  spindle(urn,[[0,.145],[.045,.162],[.067,.124],[.105,.074],[.149,.092],[.213,.153],[.299,.183],[.334,.161],[.35,.197],[.382,.201],[.396,.16]],0xf1d6a2,ROCK,14,.005)
+  for(let j=-2;j<=2;j++){
+   wire([[.13,.077],[.196,.131],[.271,.18],[.321,.166]].map(([y,r])=>locate(sin(j*.5)*r,11.982+y,.076+cos(j*.5)*r)),.012,0xffe7c0,ROCK,5,0)
+  }
+  for(let s of [-1,1]){
+   wire(seq(15,(_,t)=>locate(s*(.163+.103*sin(t*PI)),12.325-.172*t+.022*sin(TAU*t),.088)),.021,0xf3d4a1,ROCK,6,.03)
+  }
+  blossom(locate(0,12.602,.081),[0,0,-d],Y,.184)
+  for(let j=0;j<6;j++){
+   const u=x+dir*f(.7,1.41),v=zc+f(-.9,.9)
+   outcrop(u,v,f(.35,.66),f(.6,.86),f(.39,.68))
+   fronds([u,ground(u,v)+.2,v+.13],6,.34)
+  }
+  shade(x,zc,2.24,.6)
+  // Open gates: a set of pierced curls doubles as a hinge brace. Each leaf
+  // swings out of the line of travel so the garden remains unobstructed.
+  const leaf=(u,v,a=0)=>[x+d*(.602-.16*u)+a*.987,v,zc-.987*u-a*.16*d]
+  const ledge=u=>11.42-.293*u,tip=u=>14.32-.55*u+.17*sin(PI*u)
+  for(let i=0;i<=7;i++){
+   const u=.088+i*.327,h=tip(u)
+   if(i%2===1)block(leaf(u,0)[0],leaf(u,0)[2],.25)
+   wire([leaf(u,ledge(u)),leaf(u,h)],i===7?.046:.028,iron,BRASS,7)
+   const p=leaf(u,h)
+   spindle(p,[[-.1,.039],[-.06,.063],[-.038,.077],[-.006,.067],[.052,.043],[.171,.001]],i%2?oldGold:iron,BRASS,6,.11)
+   for(let k of [.1,.36])spindle(leaf(u,ledge(u)+k),[[0,.032],[.04,.052],[.069,.036]],oldGold,BRASS,6,.16)
+   if(i===7)continue
+   for(let s of [-1,1]){
+    wire(seq(15,(_,t)=>{
+     const q=.149*(1-.8*t),a=PI*2.08*t
+     return leaf(u+.164+s*q*cos(a),h-.674+s*.071+q*1.47*sin(a))
+    }),.015,iron,BRASS,5)
+   }
+  }
+  for(let [h,fn] of [[.07,ledge],[.361,ledge],[-.197,tip],[-.412,tip]]){
+   beam(seq(14,(_,t)=>{const u=.027+2.418*t;return leaf(u,fn(u)+h)}),Y,.088,.062,.013,iron,BRASS,.11)
+  }
+  for(let H of [11.88,12.74]){
+   spindle(leaf(.13,H),[[-.097,.087],[.043,.087],[.072,.073]],oldGold,BRASS,8,.25)
+  }
+ }
+ for(let j=0;j<19;j++){
+  const m=PI*(j+.5)/19,L=PI*3.14/19,hero=j===9
+  const arch=(u,v,w)=>gate(m+v/3.14,-u,w)
+  ashlar(arch,hero?1.399:1.124,L+.017,hero?1.664:1.405,.035,hero?0xf4dbaf:pick(sandstone),-.018,.26)
+  for(let s of [-1,1]){
+   const band=(r,offset,width,depth,col)=>ashlar((u,v,w)=>arch(u+r,v,w+s*offset),width,L+.013,depth,.02,col,-.02,.135)
+   band(.468,.702,.194,.148,0xf1deba)
+   band(-.402,.7,.127,.155,0xd5b98e)
+   band(-.506,.734,.113,.156,0xe7ce9e)
+   wire(seq(5,(_,t)=>arch(.543,L*(t-.5),s*.341)),.031,0xc6a777,ROCK,6,0)
+   wire(seq(5,(_,t)=>arch(.567,L*(t-.5),s*.417)),.017,0xffe8ba,ROCK,6,-.02)
+  }
+  if(hero)for(let s of [-1,1])blossom(arch(0,0,s*.871),[s,0,0],Y,.329)
+ }
+ const link=gate(.884,-.534,.071)
+ wire([link,at(link,Y,-.366)],.019,iron,BRASS,7)
+ lamp(link[0],link[1]-1.394,link[2],1,true)
+ flush('蔷薇拱门 · 花钵石刻与锻铁门扇')
  // One continuous masonry arch. Every voussoir is individually mapped to its
  // changing section, avoiding a row of disconnected horizontal boxes.
  const bx=-9
@@ -457,12 +538,12 @@ export function init(env){
  }
  for(let i=0;i<19;i++){
   const a=-9+18*i/19,b=-9+18*(i+1)/19,z=(a+b)/2
-  segment(bx,3.31,a,b,crown,soffit,pick(granite),.31,.049)
+  segment(bx,3.31,a,b,crown,soffit,pick(granite),.14,.032)
   for(let d of [-1,1]){
    const x=bx+1.665*d,m=abs(z)>4
    segment(x,.264,a,b,s=>soffit(s)+(i===9?.624:.47),s=>soffit(s)-.048,
-    i===9?0xc8bb91:pick(sandstone),m?.37:.15,.026)
-   if(m)segment(x-d*.024,.199,a,b,crown,s=>soffit(s)+.44,pick(granite),.38,.032)
+    i===9?0xebd6b5:pick(sandstone),m?.17:.024,.026)
+   if(m)segment(x-d*.024,.199,a,b,crown,s=>soffit(s)+.44,pick(granite),.19,.032)
   }
  }
  for(let d of [-1,1]){
@@ -489,73 +570,48 @@ export function init(env){
  }
  flush('涟漪桥 · 石拱与汀岸')
 
- // Split cedar with a changing grain phase. Beam cross-sections are tipped
- // into the curve so even the steep first and last boards meet the path.
- const lights=[]
- const boards=59
- for(let j=0;j<boards;j++){
-  const z=-9+18*(j+.5)/boards,y=bridgeY(z),slope=-3.3*z/81
-  const h=f(.125,.155),w=18/boards*sqrt(1+slope*slope)-f(.008,.013)
-  const tilt=f(-.005,.005),k=f(-.005,.005)
-  beam([[-1.605+bx,y-.5*h+tilt,z+k],[bx,y-.5*h+f(-.005,.005),z],
-   [1.605+bx,y-.5*h-tilt,z-k]],[0,1,-slope],w,h,.012,pick(cedar))
-  for(const d of [-1,1]){
-   const dx=d*f(1.335,1.438),dy=y-tilt*d+.003,dz=f(-.052,.052)
-   spindle([bx+dx,dy+dz*slope,z+dz],[[-.016,.019],[.006,.02],[.012,.014]],0x71472c,BRASS,6,.26)
+ // Split limestone flags, offset joints and rounded copings on both sides.
+ // The crown and every top surface use the same function as the walker.
+ for(let j=0;j<25;j++){
+  const a=-9+18*j/25,b=-9+18*(j+1)/25
+  const cuts=j%2?[-1.61,-.97,.042,.993,1.61]:[-1.61,-.542,.525,1.61]
+  for(let i=1;i<cuts.length;i++){
+   const l=cuts[i-1],r=cuts[i]
+   segment(bx+(l+r)*.5,r-l-.009,a+.008,b-.008,z=>bridgeY(z)+.006,z=>bridgeY(z)-.191,pick(sandstone),-.163,.024)
   }
- }
- function lamp(x,y,z,d){
-  // A little six-sided paper lamp with a pinched cap. The paper is lit
-  // independently, so it catches blue hour without an array of point lights.
-  const p=[x,y,z]
-  lights.push([x,y+.277,z])
-  spindle(p,[[0,.122],[.061,.177],[.086,.18],[.104,.143]],eaves,BRASS,6,.57)
-  spindle(p,[[.095,.172],[.113,.173]],brass,BRASS,6,.4)
-  spindle(p,[[.103,.141],[.161,.192],[.403,.184],[.483,.135]],0xe39a4f,GLOW,6)
-  for(let i=0;i<6;i++){
-   const a=TAU*i/6
-   wire([[.098,.145],[.161,.196],[.403,.188],[.491,.138]].map(([h,r])=>[x+r*cos(a),y+h,z+r*sin(a)]),.009,bronze,BRASS,4)
-  }
-  spindle(p,[[.469,.152],[.485,.21],[.512,.227]],brass,BRASS,6,.42)
-  spindle(p,[[.497,.212],[.516,.245],[.546,.183],[.619,.062],[.64,.055]],eaves,BRASS,6,.66,
-   (a,r,h,i)=>[x+cos(a)*r,y+h+(i===1?.023:0),z+sin(a)*r])
-  spindle(p,[[.625,.033],[.67,.051],[.7,.012]],brass,BRASS,8)
-  ribbon([x+d*.185,y+.079,z],.052,.283,d*.35,0xac4b27)
  }
  for(let d of [-1,1]){
-  const x=bx+d*1.72
-  for(let i=0;i<=6;i++){
-   const z=(i-3)*2.88,y=bridgeY(z),end=i===0||i===6,w=end?.236:.15
-   const top=end?1.06:.978
-   ashlar(datum(x,y+.17,z),w+.136,.274,w+.154,.028,pick(granite),.185,.23)
-   beam([[x,y+.235,z],[x,y+top,z]],Z,w,w,.018,pick(heartwood))
-   for(let h of [.314,top-.096]){
-    beam([[x,y+h,z],[x,y+h+.056,z]],Z,w+.034,w+.034,.026,eaves,BRASS,.48)
-    beam([[x,y+h+.047,z],[x,y+h+.061,z]],Z,w+.046,w+.046,.026,brass,BRASS,.33)
-   }
-   spindle([x,y+top,z],[[0,w*.71],[.037,w*.77],[.071,w*.56]],bronze,BRASS,8)
-   if(end)lamp(x,y+top+.058,z,d)
-   else spindle([x,y+top,z],[[.057,w*.5],[.121,w*.447],[.17,w*.124]],jade,BRASS,8,.58)
-   if(i===6)continue
-   const panel=(s,h,shift=0)=>{
-    const u=z+2.88*s
-    return [x+shift,bridgeY(u)+h,u]
-   }
-   const rail=(h,bend)=>seq(8,(_,s)=>panel(s,h+bend*sin(s*PI)))
-   beam(rail(.839,-.036),Y,.139,.113,.021,pick(heartwood))
-   beam(rail(.891,-.036),Y,.121,.029,.011,0xab6641)
-   beam(rail(.371,0),Y,.093,.089,.013,0x84462c)
-   for(let u of [.224,.776])beam([panel(u,.364),panel(u,.817)],Z,.076,.079,.011,0x935634)
-   // Interlaced hollow lozenges. The view through the rail stays open.
+  const x=bx+d*1.746
+  for(let j=0;j<14;j++){
+   const a=-8.71+j*17.42/14,b=a+17.42/14
+   segment(x,.316,a,b,z=>bridgeY(z)+.656,z=>bridgeY(z)+.023,pick(granite),.074,.026)
+   segment(x,.407,a,b,z=>bridgeY(z)+.776,z=>bridgeY(z)+.631,pick(sandstone),-.11,.023)
+   segment(x,.428,a,b,z=>bridgeY(z)+.807,z=>bridgeY(z)+.759,0xead6b2,-.14,.012)
+   // A desaturated seam and horizontal return follow the rise of the bridge.
+   const line=(u,z,y)=>[x+u*d,bridgeY(z)+y,z]
    for(let s of [-1,1]){
-    beam([panel(.36,.575),panel(.5,.576+s*.207),panel(.64,.575)],X,.064,.064,.008,0x75402d)
+    const p=(z,h)=>line(.1615*s,z,h)
+    face(p(a,.046),p(b,.046),p(b,.624),p(a,.624),pick(sandstone),WALL,.941,[.73,.73,.94,.94])
+    wire([line(.178*s,a,.592),line(.178*s,(a+b)*.5,.592),line(.178*s,b,.592)],.032,0xcab695,ROCK,5,.01)
    }
-   beam([panel(.227,.575),panel(.37,.575)],Y,.063,.054,.007,0x995431)
-   beam([panel(.632,.575),panel(.778,.575)],Y,.063,.054,.007,0x995431)
-   for(let u of [.36,.64]){
-    const p=panel(u,.578)
-    beam([at(p,X,-.046),at(p,X,.046)],Y,.108,.11,.025,jade,BRASS,.43)
-    wire([at(p,X,-.054),at(p,X,.054)],.02,brass,BRASS,8)
+  }
+  for(let j of [-1,0,1]){
+   const z=8.643*j,y=bridgeY(z),h=j===0?.86:1.044
+   ashlar(datum(x,y+.424,z),.567,.995,.601,.043,pick(sandstone),.02,.23)
+   for(let [dy,w,t,c] of [[-.19,.616,.083,0xcbb58d],[-.15,.612,.087,0xe9d3b2],[-.077,.697,.107,0xf0d7ad],[.016,.733,.077,0xefd3a1]]){
+    ashlar(datum(x,y+h+dy,z),w,t,w+.027,.024,c,-.14,.11)
+   }
+   if(j!==0){
+    spindle([x,y+h+.051,z],[[0,.228],[.074,.224],[.138,.133],[.245,.123],[.282,.17]],iron,BRASS,8,.23)
+    lamp(x,y+h+.324,z,.993)
+   }else {
+    spindle([x,y+h+.057,z],[[0,.193],[.049,.198],[.082,.139],[.1,.128],[.192,.189],[.282,.183],[.349,.138],[.387,.06],[.395,.008]],0xf4d8af,ROCK,13,-.09)
+   }
+  }
+  for(let s of [-1,1]){
+   const p=[x+d*.191,bridgeY(6.92)+.786,s*6.92]
+   for(let j=0;j<7;j++){
+    ivy(add(p,[0,f(-.02,.022),f(-.37,.37)]),[d*.025,-f(.47,1.07),f(-.21,.21)],.092)
    }
   }
  }
@@ -571,42 +627,7 @@ export function init(env){
   }))
   sweep(rows,set([0xc48026,0xd19522,0xba5d23,0x9d9730][i%4],PLANT),[.54,.8,.94,1,1.03,1.14],false,false)
  }
- flush('涟漪桥 · 木作与悬灯')
-
- // Four tiny additive halos, batched into one draw. Their brightness follows
- // the sky, while the radiosity on the timber is part of the daylight shader.
- const glare=new T.BufferGeometry(),ps=[],uvs=[],is=[]
- for(const p of lights){
-  const n=ps.length/3
-  for(let j=0;j<4;j++){ps.push(...p);uvs.push(j===0||j===3?-1:1,j<2?-1:1)}
-  is.push(n,n+1,n+2,n,n+2,n+3)
- }
- glare.setAttribute('position',new T.Float32BufferAttribute(ps,3))
- glare.setAttribute('uv',new T.Float32BufferAttribute(uvs,2))
- glare.setIndex(is)
- const veil=new T.Mesh(glare,new T.ShaderMaterial({
-  transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-  uniforms:{night:dusk,windTime:clock},
-  vertexShader:`
-   varying vec2 v;varying float fade;
-   void main(){
-    vec4 c=modelViewMatrix*vec4(position,1.);
-    v=uv; fade=smoothstep(.15,.55,-c.z)*(1.-smoothstep(29.,99.,-c.z));
-    c.xy+=uv*.775;c.z+=.22;
-    gl_Position=projectionMatrix*c;
-   }
-  `,
-  fragmentShader:`
-   varying vec2 v;varying float fade;
-   uniform float night,windTime;
-   void main(){
-    float r=dot(v,v),light=(.27*exp(-5.8*r)+.26*exp(-19.*r))*(1.-smoothstep(.68,1.,r));
-    float flicker=.97+.03*sin(4.6*windTime+v.x);
-    gl_FragColor=vec4(1.,.52,.14,fade*flicker*light*(.23+.87*night));
-   }
-  `
- }))
- veil.name='灯纱 · 暖晕';veil.renderOrder=9;scene.add(veil)
+ flush('涟漪桥 · 灯座与石栏')
 
  // Shards in the trail are pitched WITH the actual ground. There is no
  // second invisible walking mesh and no staircase protruding over the crest.
@@ -646,96 +667,49 @@ export function init(env){
    s+=height+.093
   }else s+=f(.74,2.41)
  }
- flush('茶路 · 顺坡旧石',false)
- // The trail ends under a four-sided birdwatching eave. A hollow, walk-through
- // shelter: only the actual posts obstruct a visitor. There is no raised plinth.
- const sx=-21,sz=-44,eave=ground(sx,sz)+2.92,turn=Math.atan2(3,2)
- // A shallow fitted stone court, set down the hillside so the last turn
- // of the trail and the mouth of the shelter stay physically continuous.
- for(let j=-2;j<=4;j++)for(let i=-2;i<=2;i++){
-  if(j>2&&abs(i)>1)continue
-  const width=.665,depth=.697,stepX=i*width,stepZ=j*depth
-  ashlar((u,v,w)=>{
-   const x=sx+(u+stepX)*cos(turn)+(w+stepZ)*sin(turn)
-   const z=sz-(u+stepX)*sin(turn)+(w+stepZ)*cos(turn)
-   return [x,ground(x,z)+v-.039,z]
-  },width-.011,.17,depth-.012,.042,pick(granite),-.052,.24)
+ flush('蔷薇道 · 踏石',false)
+ const instrument=estate(env,{face,wire,ashlar,spindle,leaf,fronds,shade,flush,lamp,blossom,block,ground,seq,f,pick,add,sub,at,scale,cross,unit})
+ lights.push(instrument.position.toArray())
+ // Small additive halos, batched into one draw. Their brightness follows
+ // the sky, while the radiosity on the stone is part of the daylight shader.
+ const glare=new T.BufferGeometry(),ps=[],uvs=[],is=[]
+ for(const p of lights){
+  const n=ps.length/3
+  for(let j=0;j<4;j++){ps.push(...p);uvs.push(j===0||j===3?-1:1,j<2?-1:1)}
+  is.push(n,n+1,n+2,n,n+2,n+3)
  }
- shade?.(sx,sz,3.96,.59)
- const ribs=mobile?14:20, roof=[0x335c60,0x315460,0x2a555b,0x395c62,0x365e62,0x356463]
- for(let side=0;side<4;side++){
-  const a=turn+side*PI*.5,radial=[sin(a),0,cos(a)],across=[cos(a),0,-sin(a)]
-  const loc=(x,y,z)=>[sx+across[0]*x+radial[0]*z,eave+y,sz+across[2]*x+radial[2]*z]
-  const post=loc(1.55,0,1.55),height=eave-ground(post[0],post[2])
-  block(post[0],post[2],.272)
-  const ctr=at(post,Y,-height)
-  ashlar((u,v,w)=>loc(1.55+u,v-height+.084,1.55+w),.53,.49,.53,.05,pick(granite),.28,.24)
-  spindle(ctr,[[.27,.248],[.34,.265],[.39,.187],[.48,.16]],0x9c9982,ROCK,8,.19)
-  spindle(ctr,[[.412,.137],[.535,.133],[height-.93,.113],[height-.6,.116]],0x8c4226,CEDAR,10,.23)
-  for(const h of [.46,height-1.045]){
-   spindle(ctr,[[h,.146],[h+.046,.157],[h+.085,.151]],eaves,BRASS,10,.63)
-   spindle(ctr,[[h+.067,.159],[h+.09,.156]],brass,BRASS,10,.35)
-  }
-  // Split, staggered bracket arms pick up the flying corners under the hips.
-  for(const k of [-1,1]){
-   beam([loc(k*1.55,-.922,1.55),loc(k*.935,-.542,1.55)],radial,.126,.093,.024,0x9a4e2a)
-   beam([loc(k*1.48,-.68,1.55),loc(k*1.79,-.387,1.55),loc(k*2.13,-.367,1.55)],radial,.126,.127,.024,0x98542f)
-   beam([loc(k*1.55,-.53,1.42),loc(k*1.55,-.195,2.08)],across,.16,.184,.019,0x994324)
-  }
-  for(const [y,depth,h,w,breadth,c] of [[-.624,1.55,.178,.174,1.92,0x713e28],[-.47,1.55,.168,.158,1.8,0x256161],[-.351,1.55,.077,.172,2.017,0xb46b39],[-.188,2.034,.185,.168,2.29,0x874127]]){
-   beam([loc(-breadth,y,depth),loc(breadth,y,depth)],Y,w,h,.019,c)
-  }
-  const roofline=(u,v,dy=0)=>{
-   const span=2.82-.22*v
-   const r=.082+(span-.082)*v
-   const dip=1.88*pow(1-v,2.14)+.15*(1-v)
-   return loc(u*r,dip+.56*pow(abs(u),3.2)*pow(v,3.75)+dy,r)
-  }
-  const curve=(u,offset=0)=>seq(9,(_,v)=>roofline(u,v,offset))
-  const apron=(v,offset=0)=>seq(17,(_,u)=>roofline(u*2-1,v,offset))
-  // Curved rafters run up to the compression ring. Supporting the tiled
-  // hips separately leaves a quiet, folded ceiling when one looks straight up.
-  for(let u of [-.5,0,.5,1]){
-   const beams=seq(8,(_,s)=>roofline(u,.051+.72*s,-.168))
-   beam(beams,Y,u===1?.113:.078,u===1?.144:.097,.017,u===1?0x693321:0x9c522c)
-  }
-  for(let v of [.191,.47]){
-   beam(apron(v,-.203),Y,.083,.084,.012,0x275651)
-   wire(apron(v,-.246),.012,brass,BRASS,4,.39)
-  }
-  // Shingle bays, round cover tiles and separately swept ridge tiles.
-  const shell=seq(9,(_,v)=>seq(1+ribs,(_,u)=>roofline(2*u-1,v,-.105)))
-  sweep(shell,set(0x7c402b,CEDAR),null,false,false)
-  for(let i=0;i<ribs;i++){
-   const u=2*i/ribs-1,u1=2*(i+1)/ribs-1
-   const bay=seq(9,(_,v)=>[roofline(u,v),roofline((u+u1)*.5,v,-.023),roofline(u1,v)])
-   sweep(bay,set(pick(roof),ROCK,-.15),null,false,false)
-   wire(curve(u),s=>.018+.021*s,0x436c6e,ROCK,5,-.21)
-   if(i%2===1)beam(seq(5,(_,s)=>roofline(u,.48+s*.52,-.162)),Y,.078,.081,.012,0x79452b)
-  }
-  beam(apron(1,-.124),Y,.096,.134,.021,0x753723)
-  beam(apron(1,-.049),Y,.131,.085,.016,0x37696a,BRASS,.4)
-  wire(apron(1,-.021),.021,0xc89554,BRASS,5,.57)
-  const ridge=curve(1,.037)
-  ridge.push(loc(2.76,.756,2.76),loc(2.83,.957,2.83))
-  wire(ridge,s=>.091*(s>.86?1-.74*(s-.86)/.14:1),0x37575e,ROCK,8,.015)
-  wire(curve(1,.115),.024,0xb79d61,BRASS,6,.67)
-  const anchor=roofline(.934,.966,-.119)
-  wire([anchor,at(anchor,Y,-.54)],.008,0x4c3c2c)
-  bell(at(anchor,Y,-.782))
- }
- const apex=[sx,eave+2.012,sz]
- spindle(apex,[[-.124,.22],[.085,.279],[.152,.176],[.197,.148],[.245,.12]],jade,BRASS,8,.67)
- spindle(apex,[[.196,.138],[.278,.151],[.374,.119],[.41,.067],[.575,.018]],brass,BRASS,10,.57)
- const rosette=[sx,eave+1.363,sz]
- spindle(rosette,[[0,.402],[.089,.426],[.135,.332],[.225,.299],[.516,.121]],0x703723,CEDAR,8)
- spindle(rosette,[[.023,.422],[.052,.431],[.073,.424]],brass,BRASS,8,.72)
- blossom(rosette,[cos(turn),0,-sin(turn)],[sin(turn),0,cos(turn)],.351)
- flush('望川小亭 · 攒尖瓦顶')
+ glare.setAttribute('position',new T.Float32BufferAttribute(ps,3))
+ glare.setAttribute('uv',new T.Float32BufferAttribute(uvs,2))
+ glare.setIndex(is)
+ const veil=new T.Mesh(glare,new T.ShaderMaterial({
+  transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+  uniforms:{night:dusk,windTime:clock},
+  vertexShader:`
+   varying vec2 v;varying float fade;
+   void main(){
+    vec4 c=modelViewMatrix*vec4(position,1.);
+    v=uv; fade=smoothstep(.15,.55,-c.z)*(1.-smoothstep(29.,99.,-c.z));
+    c.xy+=uv*.775;c.z+=.22;
+    gl_Position=projectionMatrix*c;
+   }
+  `,
+  fragmentShader:`
+   varying vec2 v;varying float fade;
+   uniform float night,windTime;
+   void main(){
+    float r=dot(v,v),light=(.27*exp(-5.8*r)+.26*exp(-19.*r))*(1.-smoothstep(.68,1.,r));
+    float flicker=.97+.03*sin(4.6*windTime+v.x);
+    gl_FragColor=vec4(1.,.52,.14,fade*flicker*light*(.23+.87*night));
+   }
+  `
+ }))
+ veil.name='灯纱 · 暖晕';veil.renderOrder=9;scene.add(veil)
+
 
  // End of construction
  return ({t,night})=>{
   clock.value=reduced?0:t
   dusk.value=night
+  instrument.rotation.y=clock.value*.147+.19
  }
 }

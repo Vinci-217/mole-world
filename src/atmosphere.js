@@ -1,10 +1,67 @@
 import {air,outColor} from './common.js'
-import {clamp,smooth,noise,hash,random,mix} from './layout.js'
+import {clamp,smooth,noise,random,mix} from './layout.js'
 
+const tau=2*Math.PI
+
+// Bake a rounded cloud bank once rather than ray-marching half the display.
+// R is a slope lit from above, G a sideways slope for the travelling sun,
+// B the optical thickness, A coverage. All quantities are linear.
+function cumulus(T,mobile){
+ const width=mobile?1664:2816, height=width*3/16, scale=width/tau
+ const foam=new Float32Array(width*height)
+ const bytes=new Uint8Array(foam.length*4),seed=random(771592)
+ function lobe(x,y,r,h,f,t){
+  const l=Math.max(0,Math.floor(y-h)),u=Math.min(height,Math.ceil(y+h))
+  for(let j=l;j<u;j++){
+   const d=(j-y)/h,half=Math.sqrt(Math.max(0,1-d*d))
+   for(let i=Math.floor(x-r*half);i<=x+r*half;i++){
+    const ax=(i-x)/r
+    const k=j*width+(i+width)%width
+    const depth=Math.sqrt(Math.max(0,1-ax*ax-d*d))*h
+    const z=(depth+t)*smooth(f-.022*scale,f+.027*scale,j)
+    const q=Math.max(0,.012*scale-Math.abs(foam[k]-z))
+    foam[k]=Math.max(foam[k],z)+q*q/(.048*scale)
+   }
+  }
+ }
+ // Choose the silhouettes with the two gaps over the manor and hillside.
+ const groups=[[-.81,.225,.39,.115],[-.47,.135,.235,.075],
+  [-.186,.169,.279,.166],[.38,.143,.255,.085],[.69,.219,.148,.064],
+  [1.06,.317,.33,.18],[1.52,.15,.42,.16],[2.08,.165,.34,.21],
+  [2.65,.176,.51,.14],[3.12,.24,.33,.088],[-2.93,.19,.24,.13],
+  [-2.33,.222,.34,.128],[-1.95,.36,.26,.092],[-1.62,.162,.33,.162],[-1.18,.137,.28,.18]]
+ for(const [az,level,w,h] of groups){
+  const x=(az+Math.PI)*scale, floor=level*scale, top=h*scale
+  for(let i=0;i<19;i++){
+   const q=i/9-1
+   const r=top*(.24+.33*seed())*(1-.78*q*q)
+   const f=floor+q*q*top*.07+(.08*seed()-.06)*top
+   const mid=x+q*w*scale, y=f+(.15+seed()*.46)*top*(1-q*q)
+   lobe(mid,y,r*1.21,r,f,0)
+   for(let j=0;j<8;j++){
+    const a=seed()*tau,t=r*(.57+.38*seed()),s=r*(.19+.33*seed())
+    lobe(mid+Math.cos(a)*t,y+Math.sin(a)*t,s*1.14,s,f,r*(seed()-.46))
+   }
+  }
+ }
+ for(let k=width;k<foam.length-width;k++){
+  const v=foam[k]
+  const dy=(foam[k-width]-foam[k+width])*.5,dx=(foam[k-1]-foam[k+1])*.5
+  const d=1/Math.sqrt(1+dx*dx+dy*dy)
+  bytes[k*4]=255*(.5+.5*dy*d)
+  bytes[k*4+1]=255*(.5+.5*dx*d)
+  bytes[k*4+2]=255*clamp(v/(.095*scale))
+  bytes[k*4+3]=255*smooth(.003*scale,.027*scale,v)
+ }
+ const tex=new T.DataTexture(bytes,width,height,T.RGBAFormat)
+ tex.wrapS=T.RepeatWrapping
+ tex.generateMipmaps=true;tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipmapLinearFilter;tex.needsUpdate=true
+ return tex
+}
 function firmament(env){
- const {T,scene,frame}=env
- const dome=new T.Mesh(new T.SphereGeometry(790,48,24),new T.ShaderMaterial({
-  uniforms:frame,side:T.BackSide,depthWrite:false,
+ const {T,scene,frame,mobile}=env
+ const dome=new T.Mesh(new T.SphereGeometry(765,36,18),new T.ShaderMaterial({
+  uniforms:{...frame,cumulusTex:{value:cumulus(T,mobile)}},side:T.BackSide,depthWrite:false,
   vertexShader:`
    varying vec3 aiming;
    void main(){
@@ -14,171 +71,195 @@ function firmament(env){
    }`,
   fragmentShader:air+`
    varying vec3 aiming;
+   uniform sampler2D cumulusTex;
    void main(){
     vec3 d=normalize(aiming);
-    float elev=max(0.,d.y),sunny=sat(dot(d,sunDir));
-    float blue=pow(sat(elev*1.68),.58);
-    vec3 sky=mix(airColor,skyColor,blue*.95);
-    vec3 sunScatter=sunColor*(1.-moonFlux*.87)*(pow(sunny,5.)*.57+pow(sunny,48.)*.74);
-    sky+=sunScatter;
-    float gleam=smoothstep(.99981,.99984,sunny);
-    sky+=sunColor*gleam*2.;
-    // Two wind shears at different cloud heights. The lower layer casts soft
-    // moving holes against the much more distant cirrus.
-    vec2 p=d.xz/max(.08,.17+elev)*1.62+vec2(.015,-.003)*airTime;
-    p.y*=1.28;
-    vec2 flow=vec2(rough(p*.55),rough(p*.73+13.1))-.5;
-    vec2 q=p*1.04+flow*.86;
-    float d0=mist(q),d1=rough(q*3.6+vec2(airTime*.019,3.2)),d2=rough(q*10.5);
-    float roll=d0*.74+d1*.19+d2*.07;
-    float edge=smoothstep(.465,.64,roll+(.24-elev)*.23);
-    float incident=rough(q+sunDir.xz*.28);
-    float inLight=sat(.29+(roll-incident)*3.6+.6*sunny);
-    vec3 mantle=mix(airColor*.83,sunColor*1.48,inLight)*(.98-.76*moonFlux);
-    vec3 lower=mix(mantle,mix(airColor*.73,skyColor,.2),smoothstep(.46,.77,roll)*.83);
-    float cirrus=smoothstep(.43,.74,mist(p*vec2(.58,2.9)+8.3+flow*.4));
-    sky=mix(sky,mantle,.23*cirrus);
-    sky=mix(sky,lower+sunScatter*.22,edge*.92*smoothstep(-.02,.14,elev));
-    sky=mix(highHaze(d),sky,smoothstep(-.05,.17,elev));
-    vec2 stars=vec2(atan(d.x,d.z),asin(d.y))*210.;
-    vec2 key=floor(stars);
+    float elev=max(0.,d.y),facing=sat(dot(d,sunDir));
+    vec3 sky=mix(airColor,skyColor,pow(sat(elev*1.88),.66));
+    float a=atan(d.x,-d.z);
+    vec2 p=vec2(a-airTime*.0017,elev);
+    // Fine angulated rolls on the edge of a large illuminated cumulus.
+    vec2 tile=d.xz*vec2(23.,29.)+p.y*vec2(5.,44.)+vec2(-.019*airTime,0.);
+    vec2 sway=vec2(rough(tile),rough(tile+7.48+airTime*.044))-.5;
+    vec2 uv=(p+sway*vec2(.034,.019))*vec2(.15915494,.84882636)+vec2(.5,0.);
+    vec4 cloud=textureLod(cumulusTex,uv,.58);
+    float facingSky=dot(sunDir,vec3(cos(a),0.,sin(a)));
+    float incident=sat(-.25+1.39*cloud.x+.55*(cloud.y-.5)*facingSky+.19*sway.y);
+    float edge=smoothstep(.009,.955,cloud.w);
+    float scatter=sat(.037+.73*incident+.175*(1.-cloud.b)+.12*sway.x);
+    vec3 cloudLit=mix(vec3(.26,.46,.84),vec3(1.30,1.38,1.45)*mix(vec3(1.),sunColor,.245),scatter);
+    cloudLit=mix(cloudLit,vec3(.036,.068,.15)*(.47+incident*.74),moonFlux);
+    vec2 cir=d.xz/max(.16,.19+elev)*vec2(1.6,5.2)+vec2(.014,-.003)*airTime;
+    float cirrus=smoothstep(.49,.72,mist(cir*1.34+sway*.38));
+    sky=mix(sky,mix(sunColor,vec3(.12,.16,.29),moonFlux),.21*cirrus);
+    vec3 glow=sunColor*(1.-moonFlux*.91)*(pow(facing,6.)*.43+pow(facing,85.)*.91);
+    glow+=sunColor*moonFlux*pow(facing,291.)*.22;
+    vec2 starUV=vec2(a,asin(clamp(d.y,-1.,1.)))*136.;
+    vec2 key=floor(starUV);
     vec3 r=dn(key+.5).rgb;
-    float glint=sat(1.-length(fract(stars)-.23-.54*r.xy)*8.);
-    sky+=(step(.985,r.z)*glint*(1.02+.28*sin(airTime*1.3+r.x*35.)))*moonFlux*elev*3.;
+    float glint=1.-smoothstep(.02,.17,length(fract(starUV)-.21-.59*r.xy));
+    float galaxy=mist(d.xy*vec2(7.,16.)+13.)*pow(sat(1.-abs(d.y+.24*d.x-.58)),8.);
+    sky+=vec3(.014,.032,.094)*galaxy*moonFlux;
+    sky+=(step(.974,r.z)*glint*(.9+.27*sin(airTime*1.3+r.x*35.)))*moonFlux*elev*2.;
+    float radius=mix(.017,.026,moonFlux);
+    float disc=1.-smoothstep(radius-.0012,radius+.0012,length(d-sunDir));
+    float mare=rough((d.xy-sunDir.xy)*186.+4.);
+    sky+=sunColor*disc*mix(3.9,.96+.47*mare,moonFlux)+glow;
+    sky=mix(sky,cloudLit+glow*.16,(.97-.38*moonFlux)*edge);
+    sky=mix(highHaze(d),sky,smoothstep(-.038,.096,elev));
     gl_FragColor=vec4(sky,1.);
     `+outColor+`
    }`
  }))
- dome.name='高天 · 流云';dome.renderOrder=5;dome.frustumCulled=false;scene.add(dome)
+ dome.name='晴空 · 团云';dome.renderOrder=5;dome.frustumCulled=false;scene.add(dome)
 }
-const tau=2*Math.PI
-const formations=[
- // profile centres are radians from the watercourse. The open central saddle
- // reveals the blue pass and the peak behind, instead of a ring of equal hills.
- [[-1.42,.36,34],[-.99,.15,14],[-.74,.084,17],[-.58,.097,24],[-.444,.06,15],[-.325,.07,8],
-  [.19,.17,6],[.36,.103,16],[.57,.142,31],[.78,.095,16],[1.12,.28,32],[1.83,.35,34],[2.75,.4,31],[-2.5,.47,45]],
- [[-1.2,.36,38],[-.842,.152,42],[-.59,.06,22],[-.48,.07,29],[-.26,.09,19],[.06,.079,27],[.18,.086,37],
-  [.246,.051,21],[.42,.074,38],[.75,.26,48],[1.5,.24,40],[1.91,.17,55],[2.64,.18,43],[-2.85,.37,53],[-2.1,.25,32]],
- [[-1.16,.49,60],[-.6,.17,65],[-.388,.087,38],[-.207,.135,39],[-.11,.076,25],[.11,.14,59],[.43,.18,58],
-  [.94,.44,75],[1.73,.45,73],[2.85,.53,63],[-2.48,.49,74]],
- [[-1,.42,91],[-.43,.34,71],[-.26,.115,48],[-.07,.123,70],[.1,.12,37],[.35,.18,74],[.83,.4,93],[1.62,.43,97],[2.79,.52,106],[-2.2,.48,101]]
-]
-export const skyline=(a,t)=>{
- const u=Math.sin(a),v=-Math.cos(a),k=t*31.3+145.29
- const low=noise(u*8+k,v*8+17),n=noise(u*18+k,v*18-83)
- const hi=noise(u*56+k,v*56+13),fine=noise(u*122+21,v*122+k)
- let y=0
- for(const [mid,w,h] of formations[t]){
-  let da=Math.abs(a-mid); if(da>Math.PI)da=tau-da
-  // Stratified summits have a flatter shoulder than angular triangular peaks.
-  y+=h*Math.exp(-((da/w)**(t<=1?2.66:1.68)))
+
+// Distances expand over four ranges: summer pasture, beech, spruce, high
+// ridges. The nearest range has a hand-shaped limestone terrace feeding two
+// falls. Keep the stream lip and the rock at exactly the same world height.
+export const fallAzimuth=.245
+const shelf=a=>1-smooth(.056,.231,Math.abs(a-fallAzimuth))
+export function profile(a,layer,v) {
+ const x=Math.sin(a),z=-Math.cos(a),off=17+layer*4.31
+ const wood=noise(x*4.1+off,z*4.1+5.2)
+ const cut=noise(x*10+41.5,z*10+off)-.5
+ const gully=noise(x*18+off,z*18-29.2)-.5
+ const spur=noise(x*51+13,z*51+off)-.5
+ const step=layer?0:shelf(a)
+ const crest=[111,164,256,365][layer], depth=[51,78,112,139][layer]
+ const radius=crest-depth*(1-v)
+ const r=mix(radius+depthed(v,wood,cut,gully,spur)*depth,radius,step)+step*(.6*noise(x*72,v*6)-.47)*smooth(.025,.057,Math.abs(a-fallAzimuth))
+ const height=[20,29,46,65][layer]*(1+wood*.69+cut*.30+gully*.10+spur*.033)
+ const roll=noise(x*15+v*6.2+off,z*15+v*6.2)
+ const lines=(.055*roll+.018*spur+.025*cut+.02*gully)*v
+ const crestShape=smooth(.018,.94,v)-.365*smooth(.94,1,v)
+ let y=mix(3.4,height,crestShape+lines)
+ if(step>0){
+  const cliff=7.+9.*smooth(.0,.445,v)+13.*smooth(.445,.55,v)+1.6*smooth(.54,.695,v)+4.1*smooth(.69,.745,v)+2.1*smooth(.745,.914,v)-12.*smooth(.914,1.,v)
+  const chisel=(1.29*spur+1.53*gully+.81*(roll-.5)+1.97*(noise(x*63+v*.11,v*5)-.5))*smooth(.029,.070,Math.abs(a-fallAzimuth))
+  y=mix(y,cliff+chisel,step)
  }
- const turbulence=.81+.20*n+.12*low+.082*hi+.037*fine
- const r=[90,134,208,318][t]*(.86+.18*low+.072*n+.009*hi)
- return [r,(y*[.815,.745,.825,.73][t]+[10,16,20,23][t]+(n-.5)*(8+4*t))*turbulence,low,n]
+ return [r,y,wood,roll]
 }
-function crags(env) {
- const {T,scene,mobile,frame}=env,seed=random(401487)
- const geometry=new T.BufferGeometry(),mounts=[],triangles=[],lit=[],pine=[]
+function depthed(v,w,c,g,s){
+ return (.261+.72*v)*(.115*(w-.5)+.078*c+.04*g+.024*s)
+}
+function hills(env){
+ const {T,scene,mobile,frame}=env,rand=random(7402081)
+ const geometry=new T.BufferGeometry(),pos=[],normInfo=[],idx=[],trees=[]
  for(let layer=0;layer<4;layer++){
-  const columns=[1176,914,768,640][layer],rows=[24,18,13,10][layer]
-  const scaler=mobile?.69:1,m=Math.round(columns*scaler),n=Math.round(rows*scaler)
-  const coords=[]
+  const m=Math.floor([1104,692,512,384][layer]*(mobile?.76:1))
+  const n=Math.floor([42,19,12,9][layer]*(mobile?.83:1))
   for(let i=0;i<=m;i++){
    const a=(i/m-.5)*tau,ux=Math.sin(a),uz=-Math.cos(a)
-   const [r,h,low,fold]=skyline(a,layer)
-   const tilt=seed()*.34, stepper=[0,.01,.08,.38]
-   let along=[]
-   const randomShift=layer*17.1+127.5
    for(let j=0;j<=n;j++){
-    const v=j/n,hf=v<.9?v/.9:1-((v-.9)/.1)**2*.18
-    const nx=noise(ux*45+randomShift,uz*45+j*.22)
-    const ledge=noise(ux*13+j*.16,uz*15+randomShift)
-    const notch=.15*Math.sin(15*v+low*7.+fold*2.8)
-    const r0=r-(1-v)**2.55*17+9*smooth(.78,1,v)+4.5*(ledge-.5)+1.28*(nx-.5)+notch
-    const a0=a+.008*(ledge-.5)+.0027*(nx-.5)
-    const x=r0*Math.sin(a0),z=-r0*Math.cos(a0), y=-4*(1-hf)+(h+.75*(nx-.5)+1.5*(ledge-.5))*hf
-    const id=mounts.length/3
-    mounts.push(x,y,z);lit.push(hf,fold+(nx-.5)*.83,.7*ledge+.3*nx)
-    along.push(id)
-    if(i&&j)triangles.push(id-1,id-n-2,id-n-1,id-n-1,id,id-1)
-    if(layer<=1 && v>=.51 && v<=.97 && (v>.81?seed()<.48:seed()<.07) && nx>.13){
-     const high=(.38+seed()**1.8*1.27)*(1.71-(v-.74)*.67+layer*.34)
-     pine.push([x,y-.14,z,high,seed()])
-    }
+    const v=j/n,[r,y,wood,roll]=profile(a,layer,v)
+    const x=ux*r,z=uz*r,q=pos.length/3
+    pos.push(x,y,z)
+    normInfo.push(v,wood,roll)
+    if(i&&j)idx.push(q-1,q-n-2,q-n-1,q-n-1,q,q-1)
+    if(j<3||v>.964||layer>2||layer===0&&Math.abs(a-fallAzimuth)<.101&&v<.766&&v>.402)continue
+    if(layer===0&&x>35&&x<58&&z<-71&&z>-87)continue
+    const copse=noise(x*.089+112,z*.078+36)*.55+noise(x*.17+16,z*.13+12)*.45
+    const cover=smooth(.32,.68,copse)
+    if(v<.868&&cover<.16)continue
+    const chance=(layer===0?.34:layer===1?.37:.35)*(v>.85?.76:.035+cover*.94)
+    if(rand()>chance||layer===0&&y<9.5)continue
+    const size=(1.51+rand()**1.5*2.36)*(.859+.20*layer)
+    const pine=layer>0||rand()<.40+.31*v
+    trees.push([x,y-.37,z,size,rand(),pine])
    }
-   coords.push(along)
   }
  }
- geometry.setAttribute('position',new T.Float32BufferAttribute(mounts,3))
- geometry.setAttribute('fold',new T.Float32BufferAttribute(lit,3))
- geometry.setIndex(triangles);geometry.computeVertexNormals()
+ geometry.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+ geometry.setAttribute('facet',new T.Float32BufferAttribute(normInfo,3))
+ geometry.setIndex(idx);geometry.computeVertexNormals()
  const mat=new T.ShaderMaterial({uniforms:frame,side:T.DoubleSide,
   vertexShader:`
-   attribute vec3 fold;
-   varying vec3 wPos,crease,rockNormal;
-   void main(){crease=fold;wPos=position;rockNormal=normal;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}
+   attribute vec3 facet;
+   varying vec3 wPos,cove,norm;
+   void main(){cove=facet;wPos=position;norm=normal;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}
   `,
   fragmentShader:air+`
-   varying vec3 wPos,crease,rockNormal;
+   varying vec3 wPos,cove,norm;
    void main(){
-    vec3 n=normalize(rockNormal);if(dot(n,cameraPosition-wPos)<0.)n*=-1.;
-    float aspect=atan(wPos.x,wPos.z)*length(wPos.xz);
-    vec2 p=vec2(aspect,wPos.y);
-    float gully=rough(p*vec2(.93,.087)+2.3);
-    float seam=mist(p*vec2(.22,.92)+gully*1.1);
-    float detail=rough(p*.29+vec2(13.,6.3));
-    float erosion=.3*seam+.45*gully+.25*detail;
-    vec3 rock=mix(vec3(.043,.087,.122),vec3(.31,.277,.229),erosion);
-    float cap=smoothstep(.72,1.07,crease.x+erosion*.25);
-    float spruce=smoothstep(.38,.79,n.y*.41+detail*.51+cap*.36+(erosion-.5)*.55);
-    rock=mix(rock,mix(vec3(.014,.057,.06),vec3(.16,.188,.07),seam*cap),spruce);
-    float radiance=sat(.36*sat(dot(n,sunDir))+.53*crease.y+.30*(crease.z-.33));
-    vec3 color=rock*(zenith*.35*lum.x+sunColor*radiance*lum.y*(.55+.65*erosion));
-    color*=.52+.38*crease.x+.27*smoothstep(.33,.72,seam);
-    color=mix(color,skyColor,.106+.085*moonFlux);
+    vec3 n=normalize(norm);if(n.y<0.)n*=-1.;
+    vec2 stone=vec2(atan(wPos.x,-wPos.z)*length(wPos.xz),wPos.y);
+    float seam=rough(stone*vec2(.83,.24));
+    float block=rough(stone*vec2(.17,.96)+seam*.41);
+    float meadow=mist(.066*wPos.xz+vec2(51.,-2.));
+    float pane=rough(.197*wPos.xz+2.1*meadow);
+    float vigour=smoothstep(.24,.66,meadow+.47*(cove.z-.5));
+    float spruce=smoothstep(.36,.66,.81*cove.z+.44*pane+.22*meadow-.2);
+    vec3 grass=mix(vec3(.037,.15,.061),vec3(.36,.46,.108),vigour);
+    grass=mix(grass,vec3(.017,.086,.045),spruce*.76);
+    float chisel=rough(stone*vec2(.82,.085)+1.54*seam);
+    vec3 slate=mix(vec3(.039,.072,.080),vec3(.50,.454,.354),smoothstep(.13,.83,.36*seam+.29*block+.35*chisel));
+    slate*=.59+.59*smoothstep(.22,.62,chisel);
+    slate=mix(slate,grass,.62*smoothstep(.50,.71,block-.21*seam+.26*pane));
+    float rock=1.-smoothstep(.43,.72,n.y+.25*(seam-.5)+.09*(pane-.5));
+    vec3 base=mix(grass,slate,rock)*(.78+.215*pane+.26*seam);
+    vec3 sky=zenith*(.24+.37*sat(n.y))*lum.x;
+    float clouds=smoothstep(.26,.56,rough(wPos.xz*.041+vec2(.012,.004)*airTime+.22*cove.xy));
+    float direct=(.135+.865*sat(dot(n,sunDir)))*(.37+.63*clouds);
+    vec3 color=base*(sky+sunColor*lum.y*direct);
     color=horizon(color,wPos);
     gl_FragColor=vec4(color,1.);
     `+outColor+`
    }`
  })
- const m=new T.Mesh(geometry,mat);m.name='云岫 · 群峰';scene.add(m)
- forest(env,pine)
+ const mesh=new T.Mesh(geometry,mat)
+ mesh.name='远山 · 林间牧场';mesh.renderOrder=2;scene.add(mesh)
+ forest(env,trees)
 }
-function forest(env,pines){
+function forest(env,trees){
  const {T,scene,frame}=env
  const geom=new T.BufferGeometry(),v=[],a=[],idx=[]
- for(const [x,y,z,size,seed] of pines){
-  const q=size*(.19+.125*seed),d=q/Math.hypot(x,z),i=v.length/3
-  v.push(x+z*d,y,z-x*d,x-z*d,y,z+x*d,x,y+size,z)
-  a.push(-1,0,seed,1,0,seed,0,1,seed)
-  idx.push(i,i+1,i+2)
+ for(const [x,y,z,h,seed,pine] of trees){
+  const width=h*(pine?.221+seed*.055:.334+.080*seed)
+  const base=v.length/3
+  for(const row of [0,1])for(const side of [-1,1]){
+   v.push(x,y,z);a.push(side*width,row*h,pine?1:0,seed)
+  }
+  idx.push(base,base+1,base+2,base+2,base+1,base+3)
  }
  geom.setAttribute('position',new T.Float32BufferAttribute(v,3))
- geom.setAttribute('sprig',new T.Float32BufferAttribute(a,3));geom.setIndex(idx)
+ geom.setAttribute('sprig',new T.Float32BufferAttribute(a,4));geom.setIndex(idx)
  const m=new T.Mesh(geom,new T.ShaderMaterial({side:T.DoubleSide,uniforms:frame,
   vertexShader:air+`
-   attribute vec3 sprig;
-   varying vec3 leaf,frond;
+   attribute vec4 sprig;
+   varying vec3 leaf;
+   varying vec4 frond;
    void main(){
-    frond=sprig;
-    vec3 colors=mix(vec3(.019,.052,.046),vec3(.073,.13,.061),sprig.z+sprig.y*.24);
-    leaf=horizon(colors*mix(.19,1.,sunFlux),position);
-    gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
+    frond=vec4(sign(sprig.x),step(.1,sprig.y),sprig.zw);
+    vec3 p=position;
+    p.y+=sprig.y;
+    p.xz+=vec2(viewMatrix[0][0],viewMatrix[2][0])*sprig.x;
+    float rise=frond.y;
+    float light=sat(.31+rise*.64+sprig.w*.33+frond.x*sunDir.x*.24);
+    vec3 color=mix(vec3(.008,.065,.043),vec3(.168,.304,.065),sprig.w*.82*(1.-.44*frond.z));
+    color*=zenith*lum.x*.56+light*light*sunColor*lum.y*(.47+.65*sprig.w);
+    leaf=horizon(color,p);
+    gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
    }
   `,
-  fragmentShader:`
-   varying vec3 leaf,frond;
+  fragmentShader:air+`
+   varying vec3 leaf;
+   varying vec4 frond;
    void main(){
-    float t=frond.y;
-    if(abs(frond.x)>(1.-t)*(.71+.27*fract(6.*t+frond.z)))discard;
-    gl_FragColor=vec4(leaf,1.);
+    float u=frond.x,t=frond.y,j=frond.w;
+    float pine=min(1.,1.28-1.21*t)*(.68+.28*fract(7.*t+u*.56+j));
+    vec2 q=vec2(u,t*2.21-1.34);
+    vec3 sub=dn(q*4.5+vec2(j*162.,j*417.)).rgb-.5;
+    float branch=dot(sub,vec3(.37,.76,.54));
+    float width=1.-length(q)+.29*branch+.08*sin(4.*u-11.*t-j*37.);
+    if(mix(width,pine-abs(u),frond.z)<0.&&abs(u)>.048*(1.-t))discard;
+    gl_FragColor=vec4(leaf*(.965+.23*branch+.19*sub.r+.21*(t-.5)+.17*(.5-abs(u))),1.);
     `+outColor+`
    }`
  }))
- m.name='绝壁 · 杉影';scene.add(m)
+ m.name='远林 · 山毛榉与杉';m.renderOrder=3;scene.add(m)
 }
 export function init(env){
- firmament(env);crags(env)
+ firmament(env);hills(env)
 }
-

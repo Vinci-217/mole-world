@@ -154,6 +154,26 @@ function grain(T) {
    c.ellipse(x+rand()*9-4.5,y+rand()*17-8.5,rand()*2.6+.3,rand()*2.8+.3,.3,0,TAU);c.fill()
   }
  }
+ // Paper-birch lenticels are packed in the unused blue channel of the
+ // grain plate. Additive blue leaves the oak's two pigment channels intact.
+ c.globalCompositeOperation='lighter'
+ for(let j=0;j<245;j++){
+  const x=rand()*512,y=rand()*512,w=j<27?29+rand()*81:5+rand()*36
+  const h=j<27?5+rand()*10:.74+rand()*3.2
+  const blue=Math.round(115+rand()*134),tilt=rand()*3-1.5
+  for(const u of [x,x<128?x+512:x-512])for(const v of [y,y<26?y+512:y-512]){
+   c.beginPath();c.moveTo(u-w*.53,v-h*.09)
+   c.lineTo(u+w*.19,v-h*.53);c.lineTo(u+w*.21,v-h*.32)
+   c.lineTo(u+w*.48,v+tilt);c.lineTo(u+w*.28,v+h*.19)
+   c.lineTo(u-w*.16,v+h*.47);c.lineTo(u-w*.11,v+h*.17)
+   c.closePath();c.fillStyle='rgb(0,0,'+blue+')';c.fill()
+   if(j<27){
+    c.strokeStyle='rgb(0,0,110)';c.lineWidth=.9
+    c.beginPath();c.moveTo(u-w*.35,v+h*.63);c.lineTo(u+w*.23,v+h*.42+tilt);c.stroke()
+   }
+  }
+ }
+ c.globalCompositeOperation='source-over'
  return texture
 }
 
@@ -177,17 +197,23 @@ function pigments(T,env) {
    float v=ink.r;
    float face=clamp(.56+.57*dot(n,ray),.13,1.17)*(.40+.6*lit);
    float sunTips=smoothstep(.54,.99,v);
-   vec3 moss=hue*mix(vec3(.38,.48,.79),vec3(1.78,1.48,.96),v);
+   vec3 moss=hue*mix(vec3(.27,.39,.71),vec3(1.92,1.67,.96),v);
    moss=mix(moss,vec3(.109,.075,.049),ink.g*.64);
    c=moss*(sky*.67+light*sun*face*(.36+v*.84));
    c+=sun*light*vec3(.39,.31,.066)*(.13+back*1.12)*sunTips*face;
    c+=sun*light*vec3(.102,.118,.032)*ink.b*face;
-   c+=sky*vec3(.006,.012,.017);
+   c+=sky*vec3(.002,.007,.013);
  `
  const bark=`
    float shade=smoothstep(-.31,.82,dot(n,ray))*(.14+.86*lit);
    float fleck=smoothstep(.29,.74,brush.g);
    vec3 bark=mix(hue*(.38+1.24*brush.r),vec3(.142,.216,.074),fleck*.89);
+   if(tex.x>2.){
+    float paper=smoothstep(.21,.73,brush.b);
+    float curl=texture2D(swatch,tex*vec2(.84,2.81)+.63).b;
+    vec3 pale=hue*(.77+.49*brush.r-.15*curl);
+    bark=mix(pale,vec3(.052,.038,.028)*(.63+.87*brush.r),paper*.947);
+   }
    c=bark*(sky*(.55+n.y*.24)+light*sun*(.082+shade*1.41));
    float rim=pow(1.-abs(dot(view,n)),3.);
    c+=light*sun*rim*(shade*.09+back*.095)*vec3(1.,.87,.47);
@@ -342,7 +368,7 @@ export function init(env) {
  // Parallel-transport a fluted, twisting cross-section along the cambium.
  // Unlike a ring of overlapping cones this gives continuous UV grain even
  // along the underside of a low, nearly horizontal bough.
- const heartwood=new T.Color('#805b43'),worn=new T.Color('#775441')
+ const heartwood=new T.Color('#805b43'),worn=new T.Color('#775441'),paper=new T.Color('#f2e8d4')
  function limb(points,radii,sides,steps=1,base=heartwood) {
   const b=zone.bark,count=(points.length-1)*steps
   const curve=steps>1?new T.CatmullRomCurve3(points):null
@@ -365,7 +391,7 @@ export function init(env) {
     const nx=u.x*cos(a)+v.x*sin(a),ny=u.y*cos(a)+v.y*sin(a),nz=u.z*cos(a)+v.z*sin(a)
     const lit=sh*(.88+.116*groove+.106*ring+.14*ny)
     b.vert(here.x+nx*width,here.y+ny*width,here.z+nz*width,
-     nx,ny,nz,base,lit,k/sides*clamp(radii[0]*2.4,.19,1)+.011*sin(arc*4+phase),arc*.46)
+     nx,ny,nz,base,lit,k/sides*clamp(radii[0]*2.4,.19,1)+.011*sin(arc*4+phase)+(base===paper?3:0),arc*(base===paper?.615:.46))
     if(k<sides&&j<count){
      const a=offset+k
      b.quad(a,a+1,a+sides+1,a+sides+2)
@@ -435,7 +461,7 @@ export function init(env) {
   }
  }
 
- const leaves=['#618947','#779947','#518265','#437763','#647c42','#98a94e','#b38d47'].map(x=>new T.Color(x))
+ const leaves=['#588d41','#7b9f43','#43895e','#356f5b','#5f8438','#97af42','#c18f36'].map(x=>new T.Color(x))
  // Broken crown on the windward side of the passage. The crooked left fork
  // and the long low, open arm follow the entrance composition, not a seed.
  function guardian(){
@@ -549,15 +575,63 @@ export function init(env) {
   }
  }
 
+
+ // Birches have white, horizontally scarred stems. Their rising twigs are
+ // fine enough for the sky and the glasshouse to show through them.
+ function birches(x,z,h,az,detail){
+  const rng=random(Math.floor((x+59)*21+(z+61)*47))
+  const n=detail?3:2,y=ground(x,z)
+  const lean=V(cos(az),0,sin(az))
+  const c=[new T.Color('#8fa835'),new T.Color('#7ea442'),new T.Color('#a3bc42')]
+  env.block(x,z,.59);under(x,z,2.91,.63)
+  env.shade(x,z,1.16,.38)
+  roots(x,y,z,.33,false)
+  for(let i=0;i<n;i++){
+   const side=i===0?-1:i===1?1:.12
+   const l=h*[.97,.83,1.067][i],phase=rng()*TAU
+   const radius=l*(i===0?.029:.021)
+   const P=(s,w=0,depth=0)=>{
+    const lateral=side*(.15+l*(.16*s+.026*sin(s*6)))+w
+    const ahead=depth+.21*sin(phase+s*4.2)+s*(.58-i*.48)
+    return V(x+lateral*lean.x-ahead*lean.z,y+s*l,z+lateral*lean.z+ahead*lean.x)
+   }
+   const stem=[P(-.061),P(.053),P(.26,.054),P(.46),P(.57,.14),P(.75,-.088),P(.89,.09),P(1)]
+   limb(stem,[1.42*radius,1.01*radius,.84*radius,.791*radius,.621*radius,.48*radius,.28*radius,.013],detail?13:9,3,paper)
+   crown(stem.at(-1),phase,l*.216,c[i],1,1.12)
+   for(let j=0;j<6;j++){
+    const f=.407+j*.078
+    const from=P(f)
+    const a=phase+j*2.39996
+    const run=l*(.147+.062*rng())
+    const dx=cos(a)*run,dz=sin(a)*run
+    // Lift just the inner limb above the waterfall sightline.
+    const lift=detail?clamp((4.71-from.x-dx)*.49)*1.55:0
+    const mid=from.clone().add(V(dx*.42,l*.057+lift*.42,dz*.46))
+    const tip=from.clone().add(V(dx,l*(.113+.069*rng())+lift,dz))
+    const elbow=mid.clone().lerp(tip,.64).add(V(-dz*.04,-.18,dx*.036))
+    const k=radius*(.47-.19*j/6)
+    limb([from,mid,elbow,tip],[k,k*.67,k*.28,.008],7,2,j<4?paper:worn)
+    crown(tip,a,l*(.117+.096*rng()),c[(i+j)%3],detail&&j<3?2:1,.91+.17*rng(),j%2?0:2)
+    for(let s of [-1,1]){
+     const p=mid.clone().add(V(dx*.28+s*dz*.48,l*(.062+.047*rng())+lift*.63,dz*.32-s*dx*.45))
+     limb([mid,mid.clone().lerp(p,.46).add(V(-.08,-.16,.062)),p],[.034,.027,.004],5,2,worn)
+     spray(p,a+s*.94,l*.104,l*.14,-.28,.27,s*.39,c[i],1.21,2,2)
+    }
+   }
+  }
+ }
  zone=batch(T,env,colors,'Wind gate',true)
  guardian()
- tree(8.81,29.57,6.6,3.6,2,2,leaves[2])
+ birches(3.34,31.51,7.93,.19,true)
+ tree(10.27,28.57,6.6,3.6,2,1,leaves[2])
  zone.done()
 
  zone=batch(T,env,colors,'Bending water',true)
- tree(-21,-13.4,6.91,1.3,1,2,leaves[0])
+ tree(-25.67,-14.11,6.28,1.3,1,2,leaves[0])
+ birches(-3.34,-9.07,6.78,.44,false)
  tree(13,15,6.14,-1.1,1,2,leaves[1])
  tree(11,-16,8.44,3.62,0,2,leaves[6])
+ birches(17.23,-23.5,7.4,-1.43,false)
  zone.done()
 
  // Islands of light between groves matter more than covering every hill.
@@ -565,7 +639,7 @@ export function init(env) {
  const groves=[
   [[-15.8,19.3,7.4,2,3],[-20.8,17.6,5.6,2,2],[-22.2,27,5.9,0,0],
    [-26,22,9.5,2,3],[24,23,8.2,0,4],[21,37,6.7,2,0],[15.5,32,6.9,2,3]],
-  [[-29.6,-23,8.3,2,3],[-27,-29.6,6,0,4],[-28.5,-37,9.9,2,3],
+  [[-33.96,-20.7,6.4,2,3],[-27,-29.6,6,0,4],[-28.5,-37,9.9,2,3],
    [-18.8,-33.6,4.6,2,0],[-9.36,-37.12,6.4,2,3],[-29.1,-44.8,6.9,0,6],
    [24.5,-13.6,6.7,2,3],[27,-18.9,8.4,2,4],[21,-31,7.9,2,0],
    [17.7,-36.3,5.6,2,2],[9,-51,7.2,2,3],[-2.1,-56,5.6,2,2]]
@@ -573,6 +647,7 @@ export function init(env) {
  for(const [i,grove] of groves.entries()){
   zone=batch(T,env,colors,i?'North orchard':'South orchard',true)
   for(const [x,z,h,type,c] of grove){
+   if(x<-4.3&&x>-31.3&&z< -23.87&&z> -35.7)continue
    if(!env.clear(x,z,.95))tree(x,z,h,rand()*TAU,type,1,leaves[c])
   }
   zone.done()
