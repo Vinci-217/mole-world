@@ -1,0 +1,7 @@
+node_modules/
+ref/
+*.png
+*.jpg
+![0-8].jpg
+log*
+release/
