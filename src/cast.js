@@ -4,15 +4,29 @@ function addResidents(i){
  // x, z, ground, opening angle, scale, coat, hat, accent, name, greeting.
  const [X,Z,Y,turn,S,fur,felt,ribbon,who,line]=[
   [3.53,-6.053,.024,-.45,1.02,0xc27c55,0x398fb5,0xffb63b,'信差·杏仁','你在喷泉边等人吗？我刚送完一封只写着「老地方见」的信。'],
-  [1.36,-5.82,.04,-.38,1.01,0xd78b71,0xec6d93,0xffca62,'司钟人·绒绒','听，钟响第三下，彩窗里的星星就落在红毯上了。'],
-  [2.87,-5.32,.025,-.45,1,0xc2826c,0xe66693,0x4bc8c2,'小裁缝·棉桃','试试这卷蓝缎子？和宠物店门口那片天空一个颜色。'],
+  [1.36,-5.82,.04,-.38,1.01,0xd78b71,0xb54432,0xffca62,'司钟人·绒绒','听，钟响第三下，彩窗里的星星就落在红毯上了。'],
+  [2.87,-5.32,.025,-.45,1,0xc2826c,0x216d8b,0xf4b63b,'小裁缝·棉桃','试试这卷金线？把太阳缝进领口，下雨天也能带着它。'],
   [1.39,-5.313,.02,-.16,1.04,0x7398b7,0x388cba,0xff8456,'领滑员·雪糕','滑到那棵歪歪的雪松就停一停，能看到下一班缆车。'],
-  [-1.27,-.04,0,.31,1,0x937398,0x3f9f8b,0xf9ca63,'采光员·小烛','别怕，树影里一眨一眨的，是萤火草在跟你打招呼。'],
+  [-1.27,-.04,0,.31,1,0x686d78,0x318b78,0xf9ca63,'采光员·小烛','别怕，树影里一眨一眨的，是萤火草在跟你打招呼。'],
   [-1.39,4.38,H(-1.39,4.38)-.012,.29,1,0xca795e,0x3cb19b,0xff985f,'花种邮差·芽芽','风铃一响，花就要寄信了。你想把春天捎给谁？'],
   [-.9,-.38,.43,.17,1,0xb97a54,0x3c91bb,0xff765c,'摆渡人·小篙','很久以前，大家从黑森林来到湖边。今晚也给晚归的船留盏灯吧。'],
   [.46,-.63,.03,-.31,1.05,0xa76858,0x546da4,0xf57b52,'见习哨兵·栗米','把小旗挂高一点，过桥的伙伴就知道我在这儿等他们。'],
   [-3.06,2.2,.04,.4,.96,0x97665d,0x5769b1,0xffb743,'值日生·米粒','今天拉姆上课，我来给它记笔记。第一行写的是「抬头看星星」。']
  ][i]
+ // Noon lines are the original local greetings. The other three are rooted
+ // in what each host was doing at this very spot earlier or later in the day.
+ const [evening,afterDark,morning]=[
+  ['还有一封信。说好在喷泉边见的人，终于来啦。','信箱已经空了。只有喷泉还在给夜班的我鼓掌。','嘘，今天的第一封信，收件人写的是「第一个路过的朋友」。'],
+  ['最后一块金光爬上了台阶。听，快到敲晚钟的时候了。','今晚我轻轻敲，免得把书架上打盹的故事吵醒。','你比晨钟还早。来，帮我数数彩窗上的星星。'],
+  ['店猫把最后一团毛线拖到门口，看来它也想收摊。','橱窗里的灯还亮着。我在给一件小外套补最后一颗扣子。','我刚把布料搬出来，阳光一照，才发现两块蓝不一样。'],
+  ['认准回去的雪道，等山影盖过屋顶，我们就收板。','你听，雪落在帽檐上，一粒一粒的。','刚铺好的雪还没人踩。第一条弧线，留给你。'],
+  ['天一暗，藏在叶子里的小灯就轮到自己发光了。','先别出声。桥那头亮了一点，又亮了一点，看见了吗？','露水还挂在绳子上，过桥时，袖口可得卷高一点。'],
+  ['收种子的时候到了。你帮我扶好袋口，别让风抢先了。','白天忙着看花，到了晚上，才听得见屋檐下的风铃。','小路上的草尖都是露水。第一阵风一来，鞋子就湿啦。'],
+  ['把缆绳绕好，灯塔就快接过太阳的班了。','岸上那盏灯是给船的。水里那一盏，大概是给鱼的。','我把钓竿摆好了。你来得早，最靠水的位子还空着。'],
+  ['换岗前，得再检查一遍桥绳。你听，铁闸那边有回声。','今夜我值守。等你回来，记得在桥头挥挥手。','布告刚贴好，浆糊还没干。先别碰右下角。'],
+  ['都放学了，我还没等到那架纸飞机落地。','课本上画的星星只有五个角，天上的可数不清。','我来开窗透透气。别急，第一节课还没打铃。']
+ ][i]
+ const greeting=[line,evening,afterDark,morning]
  const start=P.length/3,startI=I.length
  const milk=0xfff1ce,biscuit=0xffda99,gild=0xffbe43,berry=0xf26570,ink=0x422643,sole=0x884945
  const dark=h=>mix(h,ink,.33),lit=h=>mix(h,0xfff3d8,.33)
@@ -141,8 +155,8 @@ function addResidents(i){
    continue
   }
   bone=2
-  egg(j*.154,1.086,.38,.077,.108,.036,0x4a2c43)
-  egg(j*.154,1.083,.391,.069,.096,.033,0x301e3c)
+  egg(j*.154,1.086,.38,.077,.108,.036,0x423239)
+  egg(j*.154,1.083,.391,.069,.096,.033,0x262435)
   egg(j*.154,1.032,.414,.042,.026,.009,0x975960)
   egg(j*.154-.019,1.125,.42,.02,.024,.011,0xfff7e7)
   egg(j*.154+.024,1.053,.42,.008,.009,.007,0xffe9d5)
@@ -264,11 +278,13 @@ function addResidents(i){
  const puppet=draw(g,`
  attribute vec4 skin;
  uniform float looking,awake,playful;
- varying vec3 W,B,paint;
+ varying vec3 W,B,paint;varying float lightSeed;
  mat2 spin(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
  void main(){
   vec3 p=position,n=normal;
   float tag=skin.a,t=time*playful;
+  float lantern=(region==4.||region==7.)&&distance(position,vec3(-.401,.231,.213))<.15?.39:0.;
+  lightSeed=tag>3.5&&tag<4.5?.18:lantern;
   float breath=.013*sin(t*2.71);
   float blink=1.-.91*(1.-smoothstep(.016,.103,abs(mod(t+1.32,4.13)-2.)));
   if(tag>2.5 && tag<5.5){
@@ -293,10 +309,12 @@ function addResidents(i){
   paint=skin.rgb;W=(modelMatrix*vec4(p,1.)).xyz;B=mat3(modelMatrix)*n;
   gl_Position=projectionMatrix*viewMatrix*vec4(W,1.);
  }`,`
- varying vec3 W,B,paint;
+ varying vec3 W,B,paint;varying float lightSeed;
  void main(){
   vec3 n=normalize(B),eye=normalize(cameraPosition-W);
-  float d=dot(n,normalize(vec3(.47,.92,.39)));
+  // Keep the face readable while the grazing sun and rim follow the sky.
+  vec3 key=normalize(.58*daylightKey+vec3(.04,.27,.397));
+  float d=dot(n,key);
   float edge=abs(dot(n,eye)),ink=1.-smoothstep(.048,.264,edge);
   // Three hand-picked shadow bands instead of a glossy specular lobe.
   float band=.59+.192*smoothstep(-.49,-.261,d)+.174*smoothstep(-.123,.15,d)+.092*smoothstep(.51,.93,d);
@@ -306,7 +324,12 @@ function addResidents(i){
   float cloud=sunOcclusion(W);
   c*=mix(vec3(.821,.858,.95),vec3(1.),cloud);
   c+=vec3(.039,.035,.021)*smoothstep(.12,.86,d)*cloud;
-  c=mix(light(c),c,.21*night+.08*dusk);
+  c=mix(light(c),c,.20*night+.08*dusk+.07*dawn);
+  float rim=smoothstep(.05,.7,dot(n,sun))*pow(1.-clamp(edge,0.,1.),1.94);
+  c+=rim*mix(vec3(.191,.155,.067),vec3(.058,.138,.157),night);
+  // The seed-lantern and the two hand-held lamps catch the twilight first.
+  vec3 lumens=vec3(.998,.638,.186);
+  c+=lumens*lampPhase*lightSeed;
   gl_FragColor=vec4(atmosphere(c,W),1.);
  }`,{looking,awake:wake,playful:quiet})
  puppet.position.set(X,Y,Z);puppet.rotation.y=turn;puppet.scale.setScalar(S)
@@ -332,7 +355,7 @@ function addResidents(i){
   vec2 q=mat2(heading.y,heading.x,-heading.x,heading.y)*F;
   vec2 feet=vec2(abs(q.x)-.164,q.y-.064)/vec2(.185,.17);
   vec2 oval=(q-vec2(0.,.056))/vec2(.438,.27);
-  vec2 sunward=(F+vec2(.245,-.107))/vec2(.62,.308);
+  vec2 sunward=(F+.324*daylightKey.xz)/vec2(.62,.308);
   float core=exp(-dot(feet,feet)*1.3);
   float shade=.385*core+.292*exp(-dot(oval,oval)*1.33)+.105*exp(-dot(sunward,sunward)*1.96);
   gl_FragColor=vec4(mix(vec3(.26,.154,.184),vec3(.046,.086,.179),night),shade);
@@ -340,11 +363,12 @@ function addResidents(i){
  groundShadow.name='resident-contact'
 
  updates.push(()=>{
+  puppet.visible=groundShadow.visible=lensMode==='walk'
   quiet.value=reducedMotion.matches?0:1
   const u=camera.position.x-X,w=camera.position.z-Z,angle=Math.atan2(u,w)-turn
   const aim=sm((5.6-hypot(u,w))/3.63)*quiet.value,k=1-exp(-frameDelta*6)
   wake.value+=k*(aim-wake.value)
   looking.value+=k*(clamp(Math.atan2(sin(angle),cos(angle)),-.83,.83)*aim-looking.value)
  })
- neighbor(X,Z,Y+1.78*S,who,line)
+ neighbor(X,Z,Y+1.78*S,who,greeting)
 }

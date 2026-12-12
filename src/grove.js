@@ -20,7 +20,11 @@ function grove(){
    vec3 path=mix(vec3(.438,.297,.229),vec3(.92,.65,.313),smoothstep(.24,.77,lo*.62+mid*.38));
    vec3 c=mix(grass,path,1.-smoothstep(1.12,1.53,track-.31*mid));
    c*=.914+.071*noise(p*22.)+.08*mid;
-   float d=length((p-vec2(.13,-2.3))*vec2(.8,.34));
+   // Pools of daylight move across the footpath under different canopy gaps.
+   vec2 dap=(p-vec2(.167-2.31*sun.x,-1.8-1.4*sun.z))*vec2(.596,.324);
+   float lace=noise(p*.893+vec2(.07,.033)*time)+.21*noise(p*3.7-.119*time);
+   float d=length(dap)-.683*lace;
+   c+=vec3(.142,.117,.041)*(1.-smoothstep(.0,1.51,d))*(1.-lampPhase);
    float oc=shade(p)*(.59+.41*sunOcclusion(W));
    c*=mix(vec3(.33,.44,.61),vec3(1.04,1.01,1.),oc);
    c=light(c)+vec3(.088,.095,.021)*smoothstep(.15,.89,lo)*(1.-smoothstep(.1,3.27,d));
@@ -58,20 +62,75 @@ function grove(){
    float band=smoothstep(.23,.89,.64*eddy+.36*mist);
    vec3 c=mix(vec3(.165,.376,.504),vec3(.679,.873,.83),.86*band+.12*upper);
    c=mix(c,vec3(.548,.576,.804),.117+.214*mist);
-   c*=1.-.322*night;
+   c=mix(c,vec3(.887,.884,.857),.287+.131*dawn);
+   c=light(c);
    float d=length(W-cameraPosition);
    c=mix(c,vec3(.173,.287,.421),smoothstep(6.,21.,d));
    gl_FragColor=vec4(c,mix(1.,smoothstep(.284,.81,.61*mist+.39*eddy)*.63,upper));
   }`,{upper:{value:band}},{transparent:!!band,depthWrite:!band})
  }
+ // Cloud banks are forms in the ravine, below the path. Closer lobes turn
+ // over a little faster. An ink wash curls around the drafted leading edge.
+ // A low central channel keeps both handrails, pegs and the drop readable.
+ function valleyScrolls(){
+  const body=new T.SphereGeometry(1,16,9),g=new T.BufferGeometry(),p=[],d=[],ids=[]
+  const q=body.attributes.position
+  for(const j of [-1,1])for(let i=0;i<16;i++){
+   let k=i*2.47+j, x=j*(3.032+.679*i), z=4.44+1.36*sin(k)
+   const s=.913+.201*cos(i+j*2.11),height=-.572-.123*cos(k)+.079*sin(11*k)
+   for(let m=0;m<3;m++){
+    const first=p.length/3,w=s*(m===1?1.216:m===2?.731:.92)
+    const Z=z+[0,1.75,-1.306][m]
+    for(let a=0;a<q.count;a++){
+     const u=q.getX(a),v=q.getY(a),f=q.getZ(a)
+     const X=x+j*(m===1?.227:m===2?.489:0)
+     const y=height+w*v*.874+(m===2?.054:m===1?-.171:0)
+     p.push(X+w*u,y,Z+w*f)
+     d.push(j*u,v,f,k+2*m)
+    }
+    for(let u of body.index.array)ids.push(u+first)
+   }
+  }
+  attr(g,'position',p,3);attr(g,'roll',d,4);g.setIndex(ids)
+  const fog=draw(g,`
+   attribute vec4 roll;
+   varying vec3 W,D;varying float k;
+   void main(){
+    W=position;D=roll.xyz;k=roll.w;
+    float swell=.387*dawn+.142*dusk+.202*night;
+    W.y+=swell+.086*sin(time*.388+k)+.064*cos(.42*time+.82*position.z);
+    W.x+=.129*sin(.29*time+k);
+    gl_Position=projectionMatrix*viewMatrix*vec4(W,1.);
+   }`,`
+   varying vec3 W,D;varying float k;
+   void main(){
+    vec3 n=normalize(D);
+    float a=.065*sin(k+.148*time);
+    // Aim the curl up the bank rather than down the vertical cliff.
+    vec2 p=vec2(dot(n,vec3(.73,0.,.684)),dot(n,vec3(.37,.84,-.395))-a);
+    float radius=length(p);
+    float turn=atan(p.y,p.x+.0001)+9.03*radius+.125*sin(k+time*.138);
+    float curve=1.-smoothstep(.009,.031,abs(sin(.5*turn))*radius);
+    float scroll=curve*smoothstep(.33,.74,dot(n,vec3(-.575,.542,.613)))*(1.-smoothstep(.49,.756,radius));
+    float rim=smoothstep(-.41,1.06,n.y+.27*n.x);
+    vec3 lo=mix(vec3(.492,.57,.698),vec3(.732,.709,.806),dawn+.45*dusk);
+    vec3 hi=mix(vec3(.966,.956,.878),vec3(1.,.926,.659),dusk);
+    vec3 c=light(mix(lo,hi,rim));
+    c=mix(c,horizonInk,.047+.115*night);
+    c*=.984-.293*scroll+.058*cos(turn)*smoothstep(.114,.37,radius);
+    gl_FragColor=vec4(c,1.);
+   }`,{},{side:T.FrontSide})
+  fog.name='valley-cloud-scrolls'
+ }
+ valleyScrolls()
  // The strange fruit is visible just above the mist, on the old vine.
  // A recessed shell, tiny light wells and the curling stem read at eye level.
  const husks=trailMoving(()=>{
   for(let j of [-1,1])for(let i=0;i<5;i++){
-   const x=j*(2.61+i*1.32),z=3.71+.618*cos(i*1.7+j)+.99*sin(i*2.2),y=-.084+.12*sin(i*1.82+j)
-   const scale=.421+.107*cos(i*3.4+.1)
+   const x=j*(2.706+i*1.473),z=3.71+.618*cos(i*1.7+j)+.99*sin(i*2.2),y=-.084+.12*sin(i*1.82+j)
+   const scale=.322+.092*cos(i*3.4+.1)
    const point=(a,b,d)=>v(x+a*scale,y+b*scale,z+scale*d)
-   orb(x,y,z,scale*.871,scale,scale*.72,(p,n)=>mix(0x54699a,0xa2a6c3,sm(.44+.53*n.y)))
+   orb(x,y,z,scale*.871,scale,scale*.72,(p,n)=>mix(0x406776,0x90bd99,sm(.44+.53*n.y)))
    for(let d of [-1,1]){
     let c=point(d*.263,.061,.615)
     orb(...c.toArray(),.126*scale,.214*scale,.126*scale,0x324b6a)
@@ -135,7 +194,7 @@ function grove(){
  }
  // Mature trees differ in bark colour, buttress mass, curved crowns and runners.
  function greatRoot(x,z,h,sign,hue){
-  const woodCol=pick([0x734d56,0x644a5b,0x755455,0x765940])
+  const woodCol=pick([0x735131,0x634d36,0x755932,0x745729])
   const trunk=[[x,-.17,z],[x+sign*.46,h*.31,z+.18],[x-sign*.47,h*.61,z-.077],[x-sign*1.26,h,z-.38]]
   curve(trunk,h*.157,h*.084,woodCol,16,11)
   shade(x,z,2.51,2.63,.91);block(x,z,1.18)
@@ -144,11 +203,11 @@ function grove(){
    let X=cos(a),Z=sin(a)
    curve([[x+X*.51,2.91,z+.22+Z*.49],[x+X*1.19,.918,z+Z*1.12],[x+X*1.87,.267,z+Z*1.88],[x+X*2.51,-.15,z+.26+Z*2.38]],.396,.072,col(woodCol,1.04+i*.023),11,7)
    let p=trunk.map(([u,h,w],k)=>v(u+X*(1.19-.17*k),h+r(-.34,.34),w+Z*(1.18-.17*k)))
-   curve(p,.113,.053,i%2?0x96664f:0x614653,11,5)
+   curve(p,.113,.053,i%2?0x96664f:0x57412e,11,5)
   }
   for(let i=0;i<3;i++){
    const limb=[[x,h*.415,z+.19],[x-sign*(1.26+i*.163),h*.657+i*.51,z-i*.27],[x-sign*(2.88+i*.23),h*.719+i*.31,z-i*.51],[x-sign*(3.52+i*.57),h*.913+i*.23,z-i*.763]]
-   curve(limb,.47,.148,i===0?woodCol:0x6a4559,15,8)
+   curve(limb,.47,.148,i===0?woodCol:0x745234,15,8)
    let crown=limb[3]
    puff(...crown,2.72,1.91,2.67,pick([0x39795f,0x429a74,0x5e9f64,0x608953]),.61)
    let L=limb[1],R=limb[3]
@@ -157,7 +216,7 @@ function grove(){
   for(let i=0;i<6;i++){
    let a=i*.84,t=r(.68,2.84)
    let X=x-sign*(1.23+i*.435),Y=h*(.817-.07*sin(i+.52))+.39,Z=z-.17*i
-   curve([[X,Y+.62,Z],[X+.17*sign,Y-t*.45,Z+.23],[X+.17*cos(a),Y-t*.89,Z],[X-sign*.155,Y-t,Z+.039]],.044,.018,i%2?0x669237:0x4c7b38,10,5)
+   curve([[X,Y+.62,Z],[X+.17*sign,Y-t*.45,Z+.23],[X+.17*cos(a),Y-t*.89,Z],[X-sign*.155,Y-t,Z+.039]],.044,.018,i%2?0x75952b:0x4c7b38,10,5)
    for(let l=0;l<4;l++)spray(X+.11*sin(i*l),Y-t*(l/4),Z+.061,.287,pick(bracken),5)
    if(i%3===0)orb(X-sign*.155,Y-t,Z+.039,.044,.074,.048,hue,null,2)
   }
@@ -201,7 +260,7 @@ function grove(){
  for(let j of [-1,1]){
   for(let i=0;i<6;i++){
    let X=(3.461+i*.916)*j
-   curve([[X,.03,-11.6],[X+j*.43,2.86,-11.63],[X-j*1.23,5.1,-11.93],[X-j*2.379,8.1,-12.15]],.691,.344,0x37263e,9,6)
+   curve([[X,.03,-11.6],[X+j*.43,2.86,-11.63],[X-j*1.23,5.1,-11.93],[X-j*2.379,8.1,-12.15]],.691,.344,0x443329,9,6)
    puff(X-j*2.379,8.1,-12.15,3.26,2.5,1.91,0x1c6b60,.53)
   }
  }
@@ -217,11 +276,11 @@ function grove(){
     let R=h*(.155-.069*q)
     pts.push(v(X+R*s+.098*sin(8*q+a*3),Y,z+R*c+.118*cos(6*q-.88)))
    }
-   curve(pts,.116,.059,pick([0x8c5945,0x824043,0x42293d,0x844238]),18,5)
+   curve(pts,.116,.059,pick([0x8c6235,0x8c693c,0x483123,0x94582d]),18,5)
   }
   function signum(u){return .492*sin(PI*1.49*u)-u*u*1.013}
   let tendril=[[x-j*1.15,.22,z+1.23],[x-j*.57,1.22,z+1.572],[x+j*.49,1.79,z+1.31],[x+.78*j,3.4,z+1.45],[x-.32*j,4.6,z+1.29],[x-j*1.33,4.73,z+1.427],[x-j*1.59,4.23,z+1.259],[x-j*1.22,3.88,z+1.249],[x-j*.906,4.159,z+1.397],[x-j*1.107,4.272,z+1.426]]
-  let stalk=curve(tendril,.128,.046,0x8f355a,45,8)
+  let stalk=curve(tendril,.128,.046,0x6c4229,45,8)
   for(let i=1;i<13;i++){
    let a=i*.073
    let p=stalk.getPoint(a),X=p.x,Y=p.y,Z=p.z
@@ -233,8 +292,73 @@ function grove(){
   for(let i=0;i<27;i++){
    let X=j*(.1+i*.239),Y=5.76+.39*sin(i*.73)+r(-.23,.51)+.15*abs(X),Z=r(-3.38,.28)
    let n=r(.616,1.529),q=r(-.48,.42)
-   leaf(v(X,Y+n*.83,Z-.27),v(X+q,Y-n*.416,Z+.331),v(.96,q*.56,.019),v(-q*.421,.163,.245),r(.169,.421),pick([0x294954,0x25335c,0x354539]),pick([0x7ca94d,0x67955b,0x4abfa2,0x7975a3]))
-   if(i%4===2)orb(X,Y-.228,Z+.312,.088,.194,.099,0xa64668)
+   leaf(v(X,Y+n*.83,Z-.27),v(X+q,Y-n*.416,Z+.331),v(.96,q*.56,.019),v(-q*.421,.163,.245),r(.169,.421),pick([0x294954,0x203e39,0x354539]),pick([0x7ca94d,0x67955b,0x4abfa2,0xb5cf4a]))
+   if(i%4===2)orb(X,Y-.228,Z+.312,.088,.194,.099,0x9d542c)
+  }
+ }
+ // Layered, moss-edged cliffs disappear behind the two bridgeheads.
+ // Amber bark flutes descend with the roots, instead of a row of round shrubs.
+ for(let j of [-1,1]){
+  for(let i=0;i<6;i++){
+   const x=j*(2.7+i*1.47),z=1.203+.19*sin(1.33*i+j)
+   const wall=v(x,-1.873,z-.149)
+   geom(pebble,wall,v(.891,2.017,.833),pick([0x89634e,0x725541,0x654e45]),[-.096,.38*i,.04])
+   for(let l=0;l<3;l++){
+    const X=x+.343*(l-1),Z=z+.441+.06*sin(l*1.5)
+    curve([[X,.111,z+.054],[X+.14*j,-.217,Z],[X+.117*j,-.935,Z-.023],[X-.174*j,-2.03,Z-.153]],
+     l===0?.226:.135,l?.057:.097,l===0?0xa0734f:0x684d38,9,6)
+   }
+   geom(orchardLobe,v(x,.014,z),v(.956,.254,.737),i%2?0x669631:0x558b30,[.14,-.47,.03],11)
+  }
+  // The scarred lower branches keep a heavy outline even in long
+  // views from the far side. Little overlapping bracket fungi catch the sun.
+  const x=j*5.01,z=-1.23
+  // A healed, lightning-broken branch: the sapwood shows behind two
+  // curls of new growth. The shorter right fork makes an opening for sun.
+  const neck=v(x+j*(j<0?2.414:2.174),5.16+.24*j,z+.646)
+  const cut=v(x+j*(j<0?2.02:2.64),j<0?6.029:5.537,z+.964)
+  const joint=v(x+1.53*j,3.68+.36*j,z+.517)
+  curve([v(x+.61*j,4.23,z+.331),joint,neck,cut],.624,.268,0x503e30,16,9)
+  const axis=cut.clone().sub(neck).normalize(),tip=cut.clone()
+  for(let [R,C] of [[.276,0x774726],[.247,0xe2b673],[.194,0xba7743],[.166,0xe0ad68],[.081,0xb57b44]]){
+   pole(tip,tip.clone().addScaledVector(axis,.034),R,R*.985,C,11)
+   tip.addScaledVector(axis,.033)
+  }
+  for(let i=0;i<3;i++){
+   const p=neck.clone().lerp(cut,i*.32)
+   const q=p.clone().add(v(j*(.542-.21*i),.67+.421*i,.093))
+   curve([p,p.clone().lerp(q,.5).add(v(j*.21,.024,.095)),q],.068,.026,0x718c37,7,5)
+   for(let k=-1;k<2;k++){
+    const tip=q.clone().add(v(.523*k,.724-.368*abs(k),.34*sin(i+k)))
+    leaf(q,tip,v(.792,-.551*k,.203),v(.114*j,.166,.212),.228,0x326542,0xbacf58)
+   }
+  }
+  for(let f of [-1,1]){
+   const a=[[x+.18*j,4.23,z+.639],[x+1.34*j,2.186,z+.881],[x+2.037*j,.374,z+1.702],[x+3.389*j,-.26,z+1.881]]
+   const rib=a.map((d,k)=>[d[0]+f*.152,d[1]+.105,d[2]+(.351-.068*k)])
+   curve(a,.637,.22,0x624127,18,8)
+   curve(rib,.167,.066,f>0?0x8c5b31:0x9e7643,17,6)
+  }
+  const patches=j===1?4:3
+  for(let k=0;k<patches;k++){
+   const X=x+j*(.603+.282*sin(2.47*k)),Y=1.264+1.063*k+.583*j,Z=z+1.308-.117*k
+   for(let m=0;m<3;m++){
+    const R=(.284+.123*cos(k))*(1-.211*m)
+    const U=X+j*m*.253,V=Y+.146*m
+    orb(U,V,Z,R,.121,R*.882,0xeebe77,[.044,-.261,j*.161])
+    orb(U,V+.052,Z,R*.976,.146,R*.867,k%2?0xc07f3d:0xa96f2e,[.044,-.261,j*.161])
+   }
+  }
+  // Long runners trail the broken edge, in the outer third of the frame.
+  for(let k=0;k<4;k++){
+   const X=x+j*(.47+.727*k),Z=z+1.178+.424*cos(k)
+   const root=[[X-j*.28,1.77+.522*sin(k),Z-.123],[X+j*.324,.49,Z+.445],[X,.041,Z+1.429],[X-.177*j,-.794,Z+1.706],[X+.429*j,-1.621,Z+1.641]]
+   const stem=curve(root,.223,.047,k%2===0?0x60432c:0x87733b,19,7)
+   for(let l=1;l<7;l++){
+    const P=stem.getPoint(l*.101)
+    const end=P.clone().add(v((l%2?1:-1)*.312,-.211,.166))
+    leaf(P,end,v(.56,.62,.21),v(.021,.139,.051),.158,0x476623,0xacbe48)
+   }
   }
  }
  // A curved sliver of water through the far aperture suggests where it leads.
@@ -249,15 +373,30 @@ function grove(){
    puff(x,3.23-.21*i,z,1.489,1.16,1.136,0x246048,.41)
   }
  }
- const gleam=draw(new T.PlaneGeometry(9.35,4.32),`varying vec2 uvv;
- void main(){uvv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,`
- varying vec2 uvv;void main(){
- float n=noise(uvv*vec2(14.,51.)+vec2(time*.39,0.));
- float reflected=1.-smoothstep(.006,.053,abs(uvv.x-.463-.028*sin(uvv.y*37.+time)));
- vec3 lake=mix(vec3(.087,.312,.38),vec3(.28,.581,.589),n*.591+reflected*.238);
- gl_FragColor=vec4(lake*(.83-.251*night),smoothstep(.0,.197,uvv.y)*(1.-smoothstep(.51,.964,uvv.y)));
- }`,{},{transparent:true,depthWrite:false})
- gleam.position.set(0,.612,-13.91)
+ // The pool beyond the arch lies below the distant water garden.
+ // Keep a curved shoreline, not a vertical wall of shimmering blue.
+ const gleam=draw(new T.PlaneGeometry(10.8,9.68).rotateX(-PI/2),`
+ varying vec3 W;
+ void main(){W=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(W,1.);}`,`
+ varying vec3 W;
+ void main(){
+  vec2 p=W.xz;
+  float shore=length((p-vec2(.19,-13.91))*vec2(.217,.253))+.048*sin(2.74*p.x)+.031*cos(2.96*p.y);
+  if(shore>1.)discard;
+  float ripple=noise(p*vec2(1.76,6.31)+vec2(time*.291,time*.571));
+  float reflection=1.-smoothstep(.047,.687,abs(p.x-.131-1.71*sun.x+.293*(ripple-.5)));
+  float gleaming=smoothstep(.64,.899,ripple);
+  vec3 body=mix(vec3(.067,.236,.314),vec3(.123,.579,.536),.46*shore+.34*ripple);
+  body=mix(body,vec3(.463,.727,.58),smoothstep(.837,1.,shore));
+  vec3 beam=horizonInk*(.097+.53*gleaming)*reflection;
+  gl_FragColor=vec4(atmosphere(light(body)+beam,W),1.);
+ }`)
+ gleam.position.set(0,.058,-13.91)
+ for(const j of [-1,1])for(let k=0;k<8;k++){
+  const x=j*(.933+1.492*sin(.365*k+.22)),z=-11.19-.448*k+.144*cos(k)
+  const w=.164+.081*sin(k*4.021+j)
+  geom(new T.CircleGeometry(w,13,k,tau-.446),v(x,.08+.002*k,z),unit,k%2?0x6d983a:0x328552,[-PI/2,0,0])
+ }
  // Broken ring with recessed gold, chipped wedge stones, jeweled keystone,
  // curling roots and deliberately different ornament on each springer.
  for(let i=0;i<17;i++){
@@ -329,7 +468,7 @@ function grove(){
    let x=j*r(3.36,4.99),z=r(-7.1,.912),s=r(.75,1.83)
    if(i===0){x=j*3.07;z=.063;s=j<0?1.22:1.52}
    if(i>0&&hypot(x+2.9,z+2.3)<1.31)continue
-   const c=pick([0xe57178,0xb778be,0xbb6699,0xf68d6a,0xc55455])
+   const c=pick([0xd65224,0x47689b,0x418c74,0xe27f1b,0xa74c20])
    mushroom(x,z,s,c);mushroom(x+j*.41,z+.344,s*.513,c)
   }
   for(let i=0;i<17;i++){
@@ -337,7 +476,7 @@ function grove(){
    if(i<4){x=j*r(2.028,3.719);z=r(7.41,10.85)}
    for(let k=0;k<7;k++){
     let a=tau*k/7,h=r(.46,1.31),D=v(cos(a),0,sin(a))
-    leaf(v(x,.05,z),v(x+D.x*.67,h,z+D.z*.67),v(-D.z,.08,D.x),v(D.x*.16,.14,D.z*.16),h*.133,pick([0x305670,0x396c70,0x65516c,0x266a68]),pick([0x6db7b7,0xd789af,0x72b597,0x93cc61]))
+    leaf(v(x,.05,z),v(x+D.x*.67,h,z+D.z*.67),v(-D.z,.08,D.x),v(D.x*.16,.14,D.z*.16),h*.133,pick([0x305670,0x396c70,0x424f41,0x266a68]),pick([0x6db7b7,0xcad16e,0x72b597,0x93cc61]))
    }
    if(i%2===0)for(let k=0;k<3;k++){
     let X=x+r(-.184,.192),Y=r(.244,.817),Z=z+r(-.12,.193)
@@ -347,15 +486,57 @@ function grove(){
   }
   for(let i=0;i<2;i++){
    let x=j*(i?4.744:3.709),z=i?-6.167:-.181
-   curve([[x+j*.21,.02,z],[x+j*.42,1.3,z],[x+j*.665,2.46,z-.113],[x,2.901,z],[x-j*.455,2.68,z+.13],[x-j*.594,2.11,z+.21]],.096,.043,0xad476d,18,7)
+   curve([[x+j*.21,.02,z],[x+j*.42,1.3,z],[x+j*.665,2.46,z-.113],[x,2.901,z],[x-j*.455,2.68,z+.13],[x-j*.594,2.11,z+.21]],.096,.043,0x775326,18,7)
    let X=x-j*.594,Z=z+.21
-   spun(X,2.203,Z,[[.018,-.739],[.191,-.657],[.273,-.43],[.237,-.267],[.112,-.09],[.044,0]],p=>mix(0xffd968,0xbc4264,clamp(1+p.y*1.7)),12,2)
+   spun(X,2.203,Z,[[.018,-.739],[.191,-.657],[.273,-.43],[.237,-.267],[.112,-.09],[.044,0]],p=>mix(0xffd968,0xb5671d,clamp(1+p.y*1.7)),12,2)
    for(let m=0;m<7;m++){
     let a=tau*m/7
-    curve([[X,2.131,Z],[X+.24*cos(a),1.959,Z+.24*sin(a)],[X+.28*cos(a),1.768,Z+.278*sin(a)],[X+.141*cos(a),1.535,Z+.13*sin(a)]],.022,.02,0x972f60,6,4)
+    curve([[X,2.131,Z],[X+.24*cos(a),1.959,Z+.24*sin(a)],[X+.28*cos(a),1.768,Z+.278*sin(a)],[X+.141*cos(a),1.535,Z+.13*sin(a)]],.022,.02,0x765328,6,4)
    }
    lamps.push([X,1.792,Z,.87])
   }
+ }
+ // The three seeds are separate from the masonry: their veins and their
+ // tips answer each other from the arch to the bridge. They also respond
+ // to the lamp at noon, without simulating sunset over the rest of the grove.
+ const seeds=new T.BufferGeometry(),dots=[],local=[],faces=[]
+ const wake={value:-12}
+ function glowSeed(x,y,z,f,n){
+  const rows=[[.222,0],[.309,.109],[.371,.374],[.389,.548],[.331,.896],[.214,1.17],[.074,1.392],[.004,1.48]]
+  for(let i=0;i<rows.length;i++){
+   const [r,h]=rows[i]
+   for(let k=0;k<24;k++){
+    const a=tau*k/24+.26*h,R=r*f*(1.+.037*cos(6*a))
+    const idx=dots.length/3,link=idx+(k===23?-23:1)
+    dots.push(x+R*cos(a),y+h*f,z+R*sin(a))
+    local.push(cos(a),h/1.481,sin(a),n)
+    if(i)faces.push(idx-24,idx,link-24,idx,link,link-24)
+   }
+  }
+ }
+ function dewLight(){
+  attr(seeds,'position',dots,3);attr(seeds,'leaf',local,4);seeds.setIndex(faces)
+  const cluster=draw(seeds,`
+   attribute vec4 leaf;varying vec4 L;varying vec3 W;
+   void main(){ L=leaf;W=position;gl_Position=projectionMatrix*viewMatrix*vec4(W,1.); }`,`
+   uniform float wake;varying vec4 L;varying vec3 W;
+   void main(){
+    vec3 V=normalize(cameraPosition-W);
+    vec3 N=normalize(vec3(L.x,L.y-.382,L.z));
+    float u=atan(L.x,L.z)+.737*L.y;
+    float pulse=.5+.5*cos(2.803*time-5.739*L.y-1.69*L.w);
+    float vein=pow(abs(cos(3.*u)),21.);
+    float rim=pow(1.-abs(dot(N,V)),1.821);
+    float dew=pow(max(0.,dot(N,normalize(V+sun))),14.);
+    float age=time-wake-.32*L.w;
+    float aura=clamp(.08+.24*dawn+.56*dusk+.821*night+.908*smoothstep(-.03,.488,age)*(1.-smoothstep(2.,4.127,age)),0.,1.);
+    vec3 green=mix(vec3(.098,.386,.291),vec3(.775,.931,.37),smoothstep(.06,.966,L.y));
+    vec3 skin=light(green*(.726+.267*max(0.,dot(N,sun))+.18*vein+.244*rim));
+    vec3 glow=mix(vec3(.157,.763,.573),vec3(.934,1.,.512),.14+.63*L.y+.226*pulse);
+    vec3 c=mix(skin,glow*(.853+.297*pulse)+.135*vein,aura);
+    gl_FragColor=vec4(atmosphere(c+vec3(.367,.418,.249)*dew,W),1.);
+   }`,{wake},{side:T.FrontSide})
+  cluster.name='grove-seed-light'
  }
  for(let [x,z,s] of [[-2.9,-2.3,1.8],[2.14,-5.97,1.57],[3.76,.65,1.14]]){
   let f=s/1.8
@@ -368,7 +549,7 @@ function grove(){
    pole(v(x+.381*f*sin(a),Y-.097*f,z+.381*f*cos(a)),v(x+.431*f*sin(a),Y+.359*f,z+.431*f*cos(a)),.094*f,.035*f,0xdfad62,6)
   }
   // An unfurling luminous pod rather than a straight-sided glass crystal.
-  spun(x,Y,z,[[.221*f,0],[.311*f,.114*f],[.386*f,.506*f],[.346*f,.861*f],[.221*f,1.17*f],[.074*f,1.392*f],[.008*f,1.462*f]],p=>mix(0x3d9eae,0xaaf3c3,sm(p.y/(1.281*f))),15,2)
+  glowSeed(x,Y,z,f,x<0?0:z>0?1:2)
   for(let k=0;k<6;k++){
    const a=k*PI/3
    leaf(v(x,Y,z),v(x+.426*f*cos(a),Y+.824*f,z+.426*f*sin(a)),v(sin(a),.08,-cos(a)),v(.211*f*cos(a),.031,.211*f*sin(a)),.145*f,0x419376,0xb7d76c)
@@ -378,6 +559,7 @@ function grove(){
   lamps.push([x,s+.18,z,.44])
   block(x,z,.86)
  }
+ dewLight()
  way(2,-6.31,2.31,-4.47);way(3,6.34,2.31,-4.47);way(6,0,2.32,-8.02)
- action('唤醒萤火',-2.9,2.46,-2.3,'light',fireflies,1.2)
+ action('唤醒萤火',-2.9,2.46,-2.3,'light',()=>{wake.value=time.value;fireflies()},1.2)
 }

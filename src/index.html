@@ -131,6 +131,70 @@ dialog a{color:var(--gold);text-underline-offset:4px}
 @media(max-height:460px){#nearby,#say{bottom:calc(var(--base) + 59px);font-size:12px;padding:6px 13px}}
 #route-hint{border-left:1px solid #fff8;padding-left:12px;margin-left:3px}
 @media(max-width:1240px){#route-hint{display:none}}
+
+/* A compact four-part sun dial; the landscape stays visible while choosing. */
+#clock{position:relative;gap:7px;width:auto;padding:0 16px;color:#fff4d1}
+#clock span{font-weight:550;letter-spacing:.08em}
+#clock[aria-expanded=true]{background:#173d49;color:var(--gold)}
+body[data-cycle=on] #clock:after{content:'';position:absolute;top:1px;right:1px;width:8px;height:8px;border:2px solid #173e47;background:#76efd2;border-radius:50%}
+#dayParts{position:absolute;top:calc(100% + 10px);right:0;padding:8px;min-width:min(278px,92vw);border-radius:21px;border:1px solid #fdf5cf8a;background:linear-gradient(140deg,#1c484bf7,#153345f7);box-shadow:0 8px 30px #091d2736;backdrop-filter:blur(12px)}
+#fourHours{display:grid;grid-template-columns:repeat(4,1fr);gap:2px}
+#dayParts button{background:none;border:none;width:100%;height:61px;gap:4px;font-size:14px;letter-spacing:.06em;position:relative;flex-direction:column;box-shadow:none;backdrop-filter:none;border-radius:14px;transition:background .15s}
+#dayParts button:hover{transform:none;background:#ffffff12}
+#dayParts button[aria-pressed=true]{color:#143e44;background:#ffe5ad}
+#dayParts svg{width:21px;height:21px}
+#dayParts #cycle{margin-top:7px;flex-direction:row;height:44px;background:#ffffff0c;border-radius:28px;color:#ffe7ae;gap:9px;letter-spacing:.07em;font-size:13px}
+#dayParts #cycle:hover{background:#ffffff20}
+#dayParts #cycle[aria-pressed=true]{background:#3f706c;color:#edffee}
+#dayParts #cycle svg{width:17px}
+nav{z-index:3}
+@media(max-width:760px){
+ #clock{padding:0;width:36px}
+ #clock span{font-size:11px;position:absolute;top:calc(100% + 2px);color:#fffef5;left:50%;transform:translateX(-50%);text-shadow:0 1px 4px #071c24,0 1px 6px #071c24;white-space:nowrap}
+ #dayParts{top:calc(100% + 21px)}
+}
+@media(max-width:360px){#clock{width:32px}}
+/* Only the two lookout zones get extra controls. On the walking route these
+   stay out of the centre so the existing stars, paths and camera stops work. */
+#lenses,#lenses .lens-row{display:flex;align-items:center;justify-content:center}
+#lenses{position:fixed;left:50%;bottom:var(--base);transform:translateX(-50%);gap:10px;max-width:calc(100vw - 18px);white-space:nowrap}
+#lenses .lens-row{background:linear-gradient(120deg,#193e4ccf,#123342bb);border:1px solid #fff3c77d;border-radius:60px;padding:4px;box-shadow:0 5px 18px #11262f23;backdrop-filter:blur(14px)}
+#lenses button{letter-spacing:.07em;font-size:14px;font-weight:500;padding:0 16px;gap:7px;border-radius:30px;height:37px}
+#lenses button svg{width:18px;height:18px}
+#lenses button[aria-pressed=true]{background:#fff2c8;color:#294950}
+#lenses button[hidden],#lenses [hidden],#lenses[hidden],.hide #lenses,body:is([data-lens=reference],[data-lens=vista]) :is(#points,#tip,#joy,aside,section,footer,#nearby,#say){display:none}
+body[data-lens=walk] #lenses{left:var(--edge);transform:none;top:calc(clamp(23px,4.1vh,54px) + clamp(75px,6.3vw,98px));bottom:auto}
+body[data-lens=walk] #lenses button{padding:0 12px;font-size:13px;height:30px}
+body[data-lens=walk] #lenses .lens-row{padding:3px;background:#183b47a1}
+body[data-lens=reference] .veil{background:linear-gradient(180deg,#0f373b32,transparent 15%,transparent 83%,#15334326)}
+@media(max-width:700px){
+ #lenses{gap:6px}#lenses button{font-size:13px;letter-spacing:.02em;height:34px;gap:4px;padding:0 11px}
+ body[data-lens=walk] #lenses{top:max(74px,calc(env(safe-area-inset-top) + 52px))}
+ body[data-lens=walk] #lenses button{height:38px;font-size:12px;padding:0 10px}
+}
+@media(max-width:360px){#lenses button{font-size:12px;padding:0 8px}#lenses{gap:4px}}
+@media(max-height:525px){body[data-lens=walk] #lenses{top:75px}#lenses button{font-size:12px;height:30px;padding:0 10px}}
+.old-lookout{position:fixed;inset:0;pointer-events:none;width:100%;height:100%}
+
+/* Match the loading card to the current hour, especially on a dark crossing. */
+body[data-phase=night] #load{background:radial-gradient(ellipse at 50% 48%,#194c63,#0b2946 68%,#071f35);color:#fff2bc}
+body[data-phase=dusk] #load{background:radial-gradient(ellipse at 50% 48%,#ffdc92 1%,#e7994b 56%,#925d3b);color:#603f24}
+body[data-phase=dawn] #load{background:radial-gradient(ellipse at 50% 48%,#fff8d9 1%,#badfd1 60%,#73b7c8);color:#245757}
+@media(max-width:760px) and (pointer:coarse){
+ #clock{width:40px;height:40px}
+ #lenses button{min-height:38px}
+ .jump{width:37px;height:37px}
+ #dayParts{min-width:min(278px,calc(100vw - 24px))}
+}
+@media(max-width:360px) and (pointer:coarse){
+ nav button,#chart{width:36px;height:36px}
+ .logo small{letter-spacing:.07em}
+ body[data-scene=snow] h1{font-size:clamp(16px,5.31vw,20px)}
+}
+@media(max-width:385px) and (pointer:coarse){
+ #joy{bottom:calc(var(--base) + 56px)}
+ #nearby,#say{bottom:calc(var(--base) + 132px)}
+}
 </style>
 </head>
 <body>
@@ -138,6 +202,13 @@ dialog a{color:var(--gold);text-underline-offset:4px}
 <div class="veil"></div>
 <div id="points" aria-hidden="true"></div><div id="tip" hidden></div>
 <dialog aria-labelledby="heading"><button id="close" aria-label="返回场景">×</button><div id="pages"></div></dialog>
+<div id="lenses" role="group" aria-label="镜头" hidden>
+ <div class="lens-row">
+  <button data-lens="reference" aria-label="湖岸俯瞰"><svg viewBox="0 0 24 24"><path d="M3 7V4h4m10 0h4v3M3 17v3h4m10 0h4v-3M6 12l6-4 6 4-6 4Z"/></svg><span>湖岸俯瞰</span></button>
+  <button data-lens="vista" aria-label="远望"><svg viewBox="0 0 24 24"><path d="m2 18 6-10 6 10m-3-5 4-7 7 12H2"/><circle cx="5" cy="5" r="1.4"/></svg><span id="vistaLabel">湖上远望</span></button>
+  <button data-lens="walk" aria-label="回到步道"><svg viewBox="0 0 24 24"><circle cx="14" cy="4" r="1.7"/><path d="M6 11l3-3 4-1 2 4 4 1M12 8l-2 6 5 3 1 5m-6-8-2 5-4 2"/></svg><span>漫步</span></button>
+ </div>
+</div>
 <header class="logo"><h1>神秘花海</h1><small>SECRET MEADOW</small>
 <svg viewBox="0 0 40 40"><path fill="currentColor" d="M17 25C4 24 0 11 4 9Q13 8 17 25M19 25C14 8 33 0 34 4Q35 18 19 25M18 27Q33 15 32 25Q29 34 18 27M16 26Q10 35 6 30Q4 25 16 26"/><path d="M14 32Q21 22 14 10M17 23Q18 11 25 9"/><path fill="currentColor" d="M37 28q0 5 4 5-4 0-4 5 0-5-4-5 4 0 4-5"/></svg>
 </header>
@@ -145,7 +216,11 @@ dialog a{color:var(--gold);text-underline-offset:4px}
 <button id="chart" aria-label="选择场景"><svg viewBox="0 0 24 24"><path d="M2 6l7-3 6 3 7-3v15l-7 3-6-3-7 3ZM9 3v15m6-12v15"/></svg><span>场景</span></button>
 <button id="read" aria-label="翻开回忆录"><svg viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q6-2 10 1 4-3 10-1V5q-5-2-10 1v14M6 9h2m8 0h2"/></svg></button>
 <button id="music" aria-label="播放音乐"><svg viewBox="0 0 24 24"><path d="M9 17V6l11-3v12M9 10l11-3"/><ellipse cx="6" cy="17.8" rx="3" ry="2.4"/><ellipse cx="17" cy="15.5" rx="3" ry="2.4"/><path id="slash" d="M3 3l18 18" stroke-width="2.1"/></svg></button>
-<button id="clock" aria-label="切换时段"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.3"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4.2 4.2l2.2 2.2m11.2 11.2 2.2 2.2M4.2 19.8l2.2-2.2M17.6 6.4l2.2-2.2"/></svg></button>
+<button id="clock" aria-label="切换时段" aria-controls="dayParts" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.3"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4.2 4.2l2.2 2.2m11.2 11.2 2.2 2.2M4.2 19.8l2.2-2.2M17.6 6.4l2.2-2.2"/></svg></button>
+<div id="dayParts" role="group" aria-label="选择时段" hidden>
+ <div id="fourHours"></div>
+ <button id="cycle"><svg viewBox="0 0 24 24"><path d="M21 11a9 9 0 0 0-16-5L3 9m0-5v5h5M3 13a9 9 0 0 0 16 5l2-3m-5 0h5v5"/></svg><span>自动轮转昼夜</span></button>
+</div>
 <button id="photo" aria-label="保存风景照"><svg viewBox="0 0 24 24"><path d="M4 6.7h3l2-3h6l2 3h3a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.7a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/></svg></button>
 <button id="full" aria-label="全屏"><svg viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M4 15v5h5m11-5v5h-5"/></svg></button>
 </nav>

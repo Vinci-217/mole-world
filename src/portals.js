@@ -13,14 +13,14 @@ const crossings=[
  [[0,4.91,-1.64,.76,.115],[5,0,-8.06,.86,.104],[5,-.15,13.09,.93,.104]]
 ]
 const gateColors=[
- [1,.76,.42],[1,.71,.43],[1,.65,.65],[.4,.84,1.],
- [.46,1,.78],[1.,.66,.82],[.43,.93,1],[1,.81,.46],[.56,1,.71]
+ [1,.76,.42],[1,.71,.43],[.87,.79,.44],[.4,.84,1.],
+ [.46,1,.78],[.96,.81,.37],[.43,.93,1],[1,.81,.46],[.56,1,.71]
 ]
 let residents=[],ringState=[],passing=false
 let lastNotice='',speaking=null,spokenAt=0
 const wayHint=$('#nearby'),lineHost=$('#say')
-function neighbor(x,z,y,name,line){
- const n={x,z,y,name,line}
+function neighbor(x,z,y,name,greeting){
+ const n={x,z,y,name,get line(){return greeting[season]}}
  residents.push(n);block(x,z,.613)
  // Keep the interaction on the character, not on an adjacent door.
  action(name,x,y,z,'talk',()=>{speaking=n;spokenAt=performance.now();caption(n)},.536)
@@ -154,7 +154,11 @@ function stageGates(){
    }`})
  const dust=new T.Points(sparks,sparksMat);dust.name='trail-fireflies';dust.renderOrder=4
  dust.frustumCulled=false;scene.add(dust)
- updates.push(()=>{dust.visible=airMode>0&&!reducedMotion.matches;quiet.value=reducedMotion.matches?1:0})
+ updates.push(()=>{
+  track.visible=lensMode==='walk'
+  dust.visible=track.visible&&airMode>0&&!reducedMotion.matches
+  quiet.value=reducedMotion.matches?1:0
+ })
  armGates()
 }
 function armGates(){
@@ -184,7 +188,7 @@ function walkIntoGate(x0,z0,x,z){
  }
 }
 function nearPlaces(){
- if(passing||flight||auto||transition||!active||book.open){
+ if(lensMode!=='walk'||passing||flight||auto||transition||!active||book.open){
   explainGate();caption(null);return
  }
  const x=pose[0],z=pose[1]

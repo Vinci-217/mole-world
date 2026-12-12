@@ -93,10 +93,10 @@ function herald(x,y,z,w,h,c=red){
 }
 // Warm plaster, a glazed fanlight and scalloped glazed caps at the square.
 function castle(){
- const cool=0xe3a975, slate=0xbd7761, cap=0xffefd1, lime=0xffe2a6, scarlet=0xf6626c
+ const cool=0xd98f40, slate=0x975737, cap=0xffefbc, lime=0xffcd65, scarlet=0xd73722
  for(let j of [-1,1]){
-  townTurret(j*7.62,-17.7,1.38,j===1?8.37:7.26,4.25,j===1?0x76c3db:0x67bdce,false)
-  townTurret(j*2.72,-19.65,1.18,9.25+j*.73,4.12,j===1?0xf78376:0xff9784,false)
+  townTurret(j*7.62,-17.7,1.38,j===1?8.37:7.26,4.39,j===1?0x387bb8:0x216da0,false)
+  townTurret(j*2.72,-19.65,1.18,9.85+j*.58,4.46,j===1?0xbd3124:0xee6028,false)
   box(j*5.7,2.9,-14.27,6.14,5.81,2.54,lime,null,3)
   for(let y of [.31,4.71,5.33,5.75])box(j*5.7,y,-14.23,6.16,y===.31?.61:.27,2.66,y>5?cap:cool)
   for(let n=0;n<7;n++){
@@ -105,8 +105,8 @@ function castle(){
    box(x,6.48,-13.14,.58,.11,.56,cap)
   }
   for(let n=0;n<4;n++)townGlass(j*(5.07+n*.918),2.49,-12.983,.468,1.38)
-  townTurret(j*4.4,-12.74,1.412,7.48-j*.28,3.99+j*.31,j===1?0x5fc7d2:0x60bad0)
-  herald(j*4.4,6.51,-11.22,1.18,2.73,0xee6472)
+  townTurret(j*4.4,-12.74,1.473,7.66-j*.23,4.12+j*.22,j===1?0x277da8:0x317ac0)
+  herald(j*4.4,6.51,-11.22,1.18,2.73,0xc52215)
   for(let s of [-1,1]){
    pole(v(j*4.4+s*.47,6.51,-11.19),v(j*4.4+s*.47,6.51,-11.74),.056,.056,gilt)
    cyl(j*4.4+s*.57,.44,-11.19,.087,1.68,cool,0,.087,7)
@@ -120,26 +120,62 @@ function castle(){
    townPanel(X+sin(a)*1.36,4.94,Z+cos(a)*1.36,.584,.573,.446,.134,cool,0,[0,a,0])
    townPanel(X+sin(a)*1.36,5.21,Z+cos(a)*1.36,.626,.147,.51,.072,cap,0,[0,a,0])
   }
-  townDoor(X,.11,Z+1.23,1.14,2.45,0xb5795a,0xe79469)
+  townDoor(X,.11,Z+1.23,1.14,2.45,0x703729,0xb95430)
+  // Sandstone arrow loops and alternating sun-baked blocks hug the drum.
+  for(let k=-2;k<=2;k++){
+   const a=k*.78,start=P.length
+   if(k){
+    townPanel(X,2.192,Z+1.238,.319,.939,.151,.143,cool)
+    townPanel(X,2.194,Z+1.326,.147,.768,.056,.071,0x604534)
+    box(X,2.306,Z+1.361,.352,.111,.056,0x604534)
+   }
+   box(X,3.348,Z+1.189,.496,.173,.121,k%2?cap:cool)
+   townTurn(start,X,Z,a)
+  }
+  for(let i=0;i<12;i++){
+   const a=tau*i/12
+   box(X+1.31*sin(a),3.864,Z+1.31*cos(a),.317,.401,.285,cap,[0,a,0])
+  }
  }
  // Clock kept from the first walk, raised back behind the gatehouse.
- townTurret(0,-16.01,2.31,10.51,4.02,0xfa6c68)
- const clockY=8.548,clockZ=-13.25
+ townTurret(0,-16.01,2.47,10.67,4.29,0xdf3517)
+ const clockY=8.667,clockZ=-13.25
  for(const [d,w,c] of [[0,1.59,slate],[.127,1.491,gilt],[.19,1.35,navy],[.28,1.246,0xffedb5]])
-  pole(v(0,clockY,clockZ+d-.16),v(0,clockY,clockZ+d),w,w,c,44)
+  pole(v(0,clockY,clockZ+d-.16),v(0,clockY,clockZ+d),w,w,c,44,d===.28?2:0)
  for(let i=0;i<12;i++){
   let a=tau*i/12
-  box(sin(a)*1.067,clockY+cos(a)*1.067,clockZ+.309,i%3?.064:.12,i%3?.164:.264,.07,navy,[0,0,-a])
+  box(sin(a)*1.067,clockY+cos(a)*1.067,clockZ+.316,i%3?.069:.128,i%3?.164:.264,.07,navy,[0,0,-a])
  }
- for(let a of [-.92,.78])beam(v(0,clockY,clockZ+.38),v(.89*sin(a),clockY+.89*cos(a),clockZ+.38),.096,.077,ink)
- orb(0,clockY,clockZ+.43,.154,.154,.105,gilt,null,5)
- heart(0,clockY-.464,clockZ+.376,.192,scarlet)
+ // The clock has two pivoted enamel hands. Each dial reading is tied to
+ // the same daylight weights as the sky, including the in-between frames.
+ const minute=townMobile(()=>{
+  poly([[-.038,-.126],[-.044,.741],[-.10,.732],[0,1.027],[.10,.732],[.044,.741],[.038,-.126]],ink,0,.034)
+ })
+ const hour=townMobile(()=>{
+  poly([[-.064,-.122],[-.067,.423],[-.151,.463],[0,.765],[.151,.463],[.067,.423],[.064,-.122]],navy,0,.058)
+  poly([[-.058,.499],[0,.597],[.058,.499],[0,.474]],gilt,.062,.019)
+ })
+ for(const [a,n] of [[minute,.36],[hour,.402]])a.position.set(0,clockY,clockZ+n)
+ updates.push(()=>{
+  const mins=10+10*dawn.value+25*dusk.value+35*night.value
+  const reading=10-4*dawn.value-5*dusk.value+mins/60
+  hour.rotation.z=-reading*PI/6
+  minute.rotation.z=-mins*PI/30
+ })
+ orb(0,clockY,clockZ+.473,.154,.154,.105,gilt,null,5)
+ rim(0,clockY,clockZ+.294,1.24,.033,0xac5e2a,0,false)
+ for(let i=0;i<60;i++){
+  if(i%5===0)continue
+  const a=tau*i/60
+  box(1.154*sin(a),clockY+1.154*cos(a),clockZ+.307,.021,.053,.037,0x8e5531,[0,0,-a])
+ }
+ heart(0,clockY-.464,clockZ+.296,.161,scarlet)
  for(let j of [-1,1]){
   curve([[1.28*j,clockY+.388,clockZ-.154],[1.856*j,clockY+.272,clockZ-.197],[2.536*j,clockY+.477,clockZ-.239]],.082,.096,gilt,12,6)
   for(let i=0;i<3;i++){
    const x=j*(1.42+i*.453),Y=clockY+.207-.089*sin(i*1.7)
    pole(v(x,Y,clockZ-.202),v(x,Y-.616,clockZ-.202),.026,.028,0xffda75,5)
-   orb(x,Y-.67,clockZ-.202,.123,.18,.128,i===1?0xfc777c:0xffd167)
+   orb(x,Y-.67,clockZ-.202,.123,.18,.128,i===1?0xe14623:0xffd167)
   }
  }
  // Lower gateway, recessed ruby doors, split ribs and tile ridge.
@@ -159,10 +195,10 @@ function castle(){
  for(let j of [-1,1]){
   for(let k=0;k<6;k++){
    const x=.143+k*.269,h=2.82+sqrt(1.66*1.66-x*x)-.087
-   box(x*j,h*.5,wall+.445,.256,h,.058,k%2?0xea6161:0xe35a5d,null,6)
+   box(x*j,h*.5,wall+.445,.256,h,.058,k%2?0xca331f:0xb82917,null,6)
   }
   for(let row of [.44,1.873]){
-   box(.89*j,row,wall+.505,1.53,.086,.091,0xb44e50)
+   box(.89*j,row,wall+.505,1.53,.086,.091,0x733029)
    for(let x of [.267,.84,1.49])orb(x*j,row,wall+.572,.049,.051,.044,gilt,null,5)
   }
   for(let n=0;n<4;n++){
@@ -180,7 +216,7 @@ function castle(){
  // moulding. No silver grille across the walk-in entrance.
  const fanZ=wall+.607,fanY=2.683
  const fan=(a,r,depth=0)=>v(r*cos(a),fanY+r*sin(a),fanZ+depth)
- for(let [R,depth,pigment,mode] of [[1.677,0,0xffdd94,0],[1.529,.068,0x65b6c0,8]]){
+ for(let [R,depth,pigment,mode] of [[1.677,0,0xffdd94,0],[1.529,.068,0x2586a9,8]]){
   let sector=Array.from({length:33},(_,i)=>fan(PI*i/32,R).toArray().slice(0,2))
   poly(sector,pigment,fanZ+depth,.072,mode)
  }
@@ -190,7 +226,21 @@ function castle(){
  }
  townPanel(0,fanY,fanZ+.143,3.454,.149,.154,.067,0xffedb1)
  heart(0,fanY+.042,fanZ+.216,.343,gilt,5)
- heart(0,fanY+.054,fanZ+.301,.246,0xff7885)
+ heart(0,fanY+.054,fanZ+.301,.246,0xed3520)
+ // Blacksmith work: paired bronze latch plates, raised pins and curled
+ // hinge straps. Read them in silhouette against the red plank doors.
+ for(let j of [-1,1]){
+  for(let h of [.45,1.875]){
+   const p=1.605*j,tip=.797*j
+   box(p,h,wall+.573,.126,.399,.105,0x60362e)
+   for(let k of [-1,1])
+    curve([[p,h,wall+.545],[1.096*j,h+.02*k,wall+.593],[tip,h+.126*k,wall+.598],[.895*j,h+.202*k,wall+.618]],.042,.026,0xf1aa36,9,5)
+  }
+  for(let h of [.799,1.532,2.318])for(let k=1;k<5;k++){
+   const xx=(.067+.344*k)*j
+   geom(pebble,v(xx,h,wall+.486),v(.051,.049,.043),0xffc75a,null,5)
+  }
+ }
  // Paired relief birds on small plinths, made of layered slate and sandstone.
  for(let s of [-1,1]){
   const x=2.46*s,Z=-10.483
@@ -215,12 +265,12 @@ function castle(){
    orb(x+j*.161-.012,1.778,Z+.469,.014,.018,.011,ivory)
   }
   orb(x,1.703,Z+.455,.106,.068,.139,0xffba47)
-  cyl(x,1.5,Z,.418,.131,0xe9515e,7,.405,19)
+  cyl(x,1.5,Z,.418,.131,0xc52215,7,.405,19)
   star(x,1.474,Z+.431,.107,0xffda79,5)
   for(let j=0;j<2;j++)orb(x,1.282-.157*j,Z+.484,.034,.039,.024,0xdba754,null,5)
   star(x,2.019,Z+.476,.121,0xffdb75)
   orb(x,2.318,Z,.099,.141,.11,brass)
-  for(let j=0;j<3;j++)orb(x+s*(.129+.047*j),2.419+j*.056,Z-.043*j,.261,.084,.078,0xfd6764,[0,.16,-.46*s])
+  for(let j=0;j<3;j++)orb(x+s*(.129+.047*j),2.419+j*.056,Z-.043*j,.261,.084,.078,0xe03c15,[0,.16,-.46*s])
   shade(x,Z,.9,.81,.92)
   block(x,Z,.66)
  }
@@ -236,13 +286,13 @@ function castle(){
  }
  townPanel(0,y,wall+.721,4.426,1.181,.397,.506,0xc56251)
  townPanel(0,y+.043,wall+.859,4.33,1.154,.233,.492,0xffd382,5)
- townPanel(0,y+.049,wall+.981,4.126,.995,.136,.449,0xe95463)
- townInk('摩尔城堡',0,y+.07,wall+1.066,3.751,1.068,'#fff6d3','#9b3f49')
+ townPanel(0,y+.049,wall+.981,4.126,.995,.136,.449,0xcf2b18)
+ townInk('摩尔城堡',0,y+.07,wall+1.066,3.751,1.068,'#fff6d3','#671e13')
  const cy=y+.623
  poly([[-.771,.035],[-.973,.762],[-.395,.433],[0,.996],[.395,.433],[.973,.762],[.771,.035]],0xffcf62,wall+.818,.211,5,0,cy)
  townPanel(0,cy+.077,wall+.954,1.683,.147,.23,.061,0xffcf62,5)
  for(let j of [-1,0,1])orb(j*.968,cy+(j?.769:.992),wall+.922,.117,.117,.109,0xffe47a,null,5)
- heart(0,cy+.424,wall+1.085,.264,0xfa727a)
+ heart(0,cy+.424,wall+1.085,.264,0xe63817)
  orb(-.071,cy+.489,wall+1.165,.063,.032,.028,0xffefd5,null,2)
  for(let j of [-1,1]){
   box(5.24*j,.366,-10.05,4.08,.732,.89,stone,null,3)
@@ -292,12 +342,12 @@ function orchardCluster(x,y,z,w,h,d,c,density,theta,near){
   const a=k*tau/5+.9*theta,u=cos(a),t=sin(a),b=.23+.42*sin(k*9.3+theta)
   const scale=.317+.062*cos(k+theta)
   const warm=(c>>16)>(c>>8&255)
-  const tint=mix(c,warm?(b<0?0xb04887:0xffefe1):b<0?0x38767e:0xd2ee8c,b<0?.141:.135)
+  const tint=mix(c,warm?(b<0?0x92632a:0xffefb1):b<0?0x38767e:0xd2ee8c,b<0?.141:.135)
   geom(orchardBud,v(x+w*.752*u,y+h*b,z+d*.752*t),v(w*scale*1.15,h*scale,d*scale),tint,[0,-a,.25],11)
  }
 }
-function tree(x,z,h=5,pink=false){
- const c=place===4?[0x286a57,0x2f8063,0x397963]:place===7?[0x679d4d,0x72b151,0x58a362]:pink?[0xf798ad,0xf9a5bd,0xffbcc2]:[0x68b357,0x83c352,0x96ca5d]
+function tree(x,z,h=5,apricot=false){
+ const c=place===4?[0x286a57,0x2f8063,0x397963]:place===7?[0x679d4d,0x72b151,0x58a362]:apricot?[0xc39341,0xe3b963,0xb4b750]:[0x68b357,0x83c352,0x96ca5d]
  const near=x*x+z*z<14.12**2
  const wood=place===4?0x684151:0x995e49
  const ring=(p,n)=>col(wood,.97+.066*sin(21.36*p.x+1.75*p.y+18.45*p.z)+.056*sin(8.9*p.z-2*p.y))

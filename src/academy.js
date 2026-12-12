@@ -1,12 +1,13 @@
 // A walk through the old schoolyard, not a flat reproduction of a game screen.
-// The paired terraces, fruit-house silhouette, striped ropes and pencil recall
-// the 2009 player photograph at dcard.tw/f/mole_world/p/239072581. The tiled
-// mill, celestial clockwork and study desks belong to this walk's own route.
+// A 2009 player album (dcard.tw/f/mole_world/p/239072581) informed the raised
+// grass verge and rope posts. The oversized stationery also reads in the
+// later album at dcard.tw/f/game/p/235201771. The paper mill, living clock
+// and the timetable are new inventions for this three-dimensional schoolyard.
 function academy(){
  meadow()
- const claret=0xbd5351,berry=0xf37665,oak=0xa46948,honey=0xe3a05e,flax=0xffdb92,
-       walnut=0x815343,leaf=0x76bf51,deep=0x397c54,sea=0x3ba7ab,marine=0x357085
- const lime=0xabe366,pearl=0xfffce5
+ const claret=0xb3351c,berry=0xe34f14,oak=0x874721,honey=0xd78331,flax=0xffc664,
+       walnut=0x69391e,leaf=0x6dc02e,deep=0x287037,sea=0x07918a,marine=0x175d72
+ const lime=0x9bda39,pearl=0xfffce5
  const X=-4.63,Z=-3.81,x=4.91,z=-6.36
  let boost=-1,lit=-1,swirl=.48
  const lowBall=new T.SphereGeometry(1,8,5)
@@ -51,13 +52,13 @@ function academy(){
   const arch=(z,w,h,c,d,t=0)=>archedFrame(X,Y,Z+s*z,s*w,s*h,c,d*s,t)
   arch(-.205,2.479,3.196,0xac8159,.236)
   arch(.037,2.358,3.126,0xffe4ab,.116)
-  arch(.158,2.094,2.958,0x69928b,.083)
+  arch(.158,2.094,2.958,0x327356,.083)
   arch(.248,1.93,2.874,walnut,.063)
   trailCraft.planks(X,Y,Z+.302*s,.938*s,1.901*s,8,.074*s,i=>col(paint,i%2?.964:1.043))
   const circle=(y,z,d,t,c)=>disk(X,Y+y*s,Z+z*s,d*s,t*s,c)
   circle(2.124,.373,.493,.062,walnut)
   circle(2.124,.441,.431,.044,flax)
-  circle(2.124,.49,.361,.027,0x388695)
+  circle(2.124,.49,.361,.027,0x1f6976)
   sprout(X,Y+2.076*s,Z+.522*s,.467*s)
   for(let d of [-1,1]){
    let a=X+.181*s*d
@@ -98,7 +99,7 @@ function academy(){
    slat(0,1.4,0,.144,2.88,.114,walnut)
    const path=[[.026,.78],[.412,.844],[.697,1.218],[.829,2.058],[.796,2.383],[.696,2.594],[.493,2.716],[.271,2.763],[.063,2.733]]
    cut(path,0xffefc2,0,0,.057,.041,.022,[0,0,a])
-   cut([[.062,2.14],[.794,2.111],[.769,2.378],[.668,2.562],[.494,2.681],[.265,2.729],[.062,2.697]],i%2?0x55b8b5:berry,0,0,.122,.02,.01,[0,0,a])
+   cut([[.062,2.14],[.794,2.111],[.769,2.378],[.668,2.562],[.494,2.681],[.265,2.729],[.062,2.697]],i%2?0x008ea7:berry,0,0,.122,.02,.01,[0,0,a])
    star(.391*cos(a)-2.391*sin(a),2.391*cos(a)+.391*sin(a),.173,.157,pearl,0)
    for(let k=0;k<=2;k++)slat(.339+.024*k,1.149+.396*k,.133,.684+k*.046,.036,.053,0xf6c179)
    slat(0,1.409,.13,.12,2.81,.086,oak)
@@ -135,6 +136,50 @@ function academy(){
    shade(u,w,.872,.611,.658)
    bush(u,.341,w,.429)
   }
+  // Three sweeps of packed ochre and turf instead of an unbroken straight
+  // wall. The lower lip is tucked outside the original walkable rectangle.
+  for(let level=0;level<3;level++){
+   const edge=[],undercut=[]
+   for(let j=0;j<=23;j++){
+    const t=j/23,u=7.03+5.34*t,w=-3.81+.273*sin(t*PI*1.6+.1)+.13*cos(19.1*t)
+    const h=.435+level*1.386+.218*t+.101*sin(t*5.73)
+    let px=w-level*.136
+    edge.push([u,h,px]);undercut.push([u,h-.164,px+.047])
+    if(level===1)continue // twin window returns open through the middle level
+    if(level===0){
+     box(u,h*.446-.063,px-.222,.251,h+.097,.514,j%3===1?0xb86920:0xc27728,[0,-.063,0])
+    }else{
+     box(u,h-.374,px-.262,.251,.669,.586,j%3===1?0xc87727:0xcf8b30)
+     if(j%2===0)bead(u,h-.394,px+.071,.054,.042,.063,0x84471a)
+    }
+    if(level===2)orb(u,h+.284,px-.194,.414,.393,.714,j%2?0x82c02b:0x62ac24)
+   }
+   if(level!==1){
+    inkLine(undercut,0x874314,.082)
+    inkLine(edge,level===0?0x3e8d28:0x368336,.174)
+    inkLine(edge.map(([u,h,w])=>[u,h+.105,w+.019]),level===0?0x73ba1b:0x88c927,.124)
+   }
+  }
+  // A curled fern fossil picked out in the clay at the foot of the hill.
+  // The two lips turn with the path rather than ending at the façade.
+  for(let band of [0,1]){
+   const line=[]
+   for(let j=0;j<=22;j++){
+    const w=front-.31-j*.337
+    const y=.19+1.824*band+.166*sin(.91*w+.53*band)
+    line.push([2.318-.067*cos(1.813*w),y,w])
+   }
+   inkLine(line,band?0x934a1e:0x964a17,.088)
+   inkLine(line.map(([u,y,w])=>[u-.034,y+.074,w]),band?0xe19432:0xca7d28,.074)
+  }
+  for(let k=0;k<4;k++){
+   const line=[],w=-4.943-k*1.531
+   for(let i=0;i<=29;i++){
+    const a=.22*i,d=.435-.012*i
+    line.push([2.311,.983+.136*cos(k*1.487)+d*sin(a),w+d*cos(a)])
+   }
+   inkLine(line,0xe6a54b,.045)
+  }
   // The drum embeds in the grassy ridge, above a thick projecting sill.
   cyl(x,1.863,z,2.384,2.058,0xe4be7f,0,2.263,32)
   cyl(x,3.727,z,2.41,.271,oak,0,2.403,36)
@@ -163,7 +208,7 @@ function academy(){
   for(let X of [8.75,10.06]){
    windowAt(X,.83,-3.83,.77,1.58)
    box(X,.73,-3.621,1.14,.248,.45,oak)
-   for(let k=0;k<6;k++)spray(X+r(-.43,.43),r(.82,1.11),-3.376,.14,k%2?lilac:cream,1)
+   for(let k=0;k<6;k++)spray(X+r(-.43,.43),r(.82,1.11),-3.376,.14,k%2?gold:cream,1)
    sprout(X-.18,1.04,-3.334,.46)
   }
   // A seed-shaped porch cut straight into the turf, with thick chalk
@@ -183,22 +228,22 @@ function academy(){
   for(let i=0;i<=24;i++){
    const a=i*PI/24,q=2.141*cos(a),h=2.49+1.937*sin(a)
    bridge.push([x+q,h,-3.219])
-   orb(x+q,h+.041,-4.021,.431+.027*sin(i*2.08),.327,1.223,i%2?0x8cce58:0x75bc4d,[0,0,a-PI/2])
-   if(i%2===0)orb(x+q+.018,h+.187,-3.241,.282,.173,.399,0xb1db68)
+   orb(x+q,h+.041,-4.021,.431+.027*sin(i*2.08),.327,1.223,i%2?0x78bb22:0x61a626,[0,0,a-PI/2])
+   if(i%2===0)orb(x+q+.018,h+.187,-3.241,.282,.173,.399,0xa5d947)
    if(i%5===0){
     for(let k=0;k<5;k++){
      let t=k*PI*.4
-     bead(x+q+.094*cos(t),h+.048+.091*sin(t),-2.823,.077,.079,.056,i%2?pearl:0xffc8a6)
+     bead(x+q+.094*cos(t),h+.048+.091*sin(t),-2.823,.077,.079,.056,i%2?pearl:0xffd03f)
     }
     bead(x+q,h+.048,-2.775,.071,.074,.064,0xffbe4a)
    }
   }
   inkLine(bridge,0x609156,.169)
-  classroomDoor(x,.107,-3.149,1.048,0xd5925d)
+  classroomDoor(x,.107,-3.149,1.048,0xbc702c)
   for(let u of [-1,1]){
    const a=x+u*1.578
-   for(let h of [.116,.388,2.445])oct(a,h,-3.231,.588,.179,.717,h===.116?0x98b2a3:0xf0e5c2,0,0,.339)
-   cyl(a,.297,-3.223,.209,2.204,0xf2e4bd,0,.186,16)
+   for(let h of [.116,.388,2.445])oct(a,h,-3.231,.588,.179,.717,h===.116?0x627556:0xbe6d2c,0,0,.339)
+   cyl(a,.297,-3.223,.209,2.204,0xab6523,6,.186,12)
    inkLine([[a,1.82,-3.091],[a,2.117,-2.943],[a,2.193,-2.722],[a,1.986,-2.65]],0x9d714c,.057)
    lamp(a,1.718,-2.682,1.042)
    bush(x+2.36*u,.393,-3.132,.72)
@@ -206,15 +251,15 @@ function academy(){
   }
   // Book-shaped glazed plaque, hanging on two cord loops.
   for(let j of [-1,1])inkLine([[x+.736*j,4.389,-3.114],[x+.674*j,3.917,-2.929],[x+.59*j,3.61,-2.914]],oak,.025)
-  oct(x,3.725,-2.987,1.892,.644,.212,0x659d82,0,0,.831)
-  oct(x,3.723,-2.864,1.787,.526,.109,0x3c8d83,0,0,.778)
+  oct(x,3.725,-2.987,1.892,.644,.212,0x124839,0,0,.831)
+  oct(x,3.723,-2.864,1.787,.526,.109,0x198074,0,0,.778)
   inscription(x,3.723,-2.761,1.513,.455,'拉姆课堂','#fff8d7','#317260')
   sprout(x,4.129,-2.889,.427)
   for(let i=0;i<2;i++)box(x,.051-i*.028,-3.15+i*.33,2.97+i*.186,.103,.6,i?0xe5bc7d:chalk)
   // Lantern windows set into the warm ceramic drum. Round jambs and a
   // concave ledge catch the sunlight on the side path between buildings.
-  spun(x,3.801,z,[[2.23,0],[2.214,.926],[2.151,1.112],[2.068,1.461],[1.986,1.852],[1.887,2.671],[1.838,3.469],[1.952,3.956],[1.983,4.122]],p=>mix(0xf3c68b,0xffebc4,sm(p.y/3.918)),48)
-  for(let [Y,R,w,c] of [[4.882,2.217,.111,honey],[5.032,2.192,.118,flax],[5.999,2.058,.104,0x6ab8a3],[6.136,2.082,.126,pearl],[7.715,2.069,.135,0x579486],[7.824,2.134,.139,flax]]){
+  spun(x,3.801,z,[[2.23,0],[2.214,.926],[2.151,1.112],[2.068,1.461],[1.986,1.852],[1.887,2.671],[1.838,3.469],[1.952,3.956],[1.983,4.122]],p=>mix(0xc47a34,0xf8c96e,sm(p.y/3.918)),48)
+  for(let [Y,R,w,c] of [[4.882,2.217,.111,honey],[5.032,2.192,.118,flax],[5.999,2.058,.104,0x057f81],[6.136,2.082,.126,pearl],[7.715,2.069,.135,0x579486],[7.824,2.134,.139,flax]]){
    cyl(x,Y,z,R,w,c,0,R+.022,42)
   }
   for(let k=0;k<10;k++){
@@ -228,21 +273,56 @@ function academy(){
     }
     cut(poly,c,...pt(R,Y).toArray(),d,.021,[0,a,0],t)
    }
-   pane(.925,1.324,1.783,6.224,0xb58b63,.131)
+   pane(.925,1.324,1.783,6.224,0x7d4724,.131)
    pane(.806,1.241,1.927,6.265,0xffe8b4,.074)
-   pane(.694,1.106,2.023,6.311,0x66b7bf,.048,8)
+   pane(.694,1.106,2.023,6.311,0x2b9cbb,.048,8)
    pole(pt(2.106,6.382),pt(2.106,7.413),.039,.042,0xffdf9a,8)
    pole(pt(2.11,6.986,-.351),pt(2.11,6.986,.351),.038,.037,0xffdf9a,8)
-   oct(...pt(2.011,6.267).toArray(),.955,.122,.397,0xf8cb8d,a,0,.295)
+   oct(...pt(2.011,6.267).toArray(),.955,.122,.397,0xe6a144,a,0,.295)
    let b=a+.317
    bead(x+2.024*sin(b),5.579,z+2.024*cos(b),.117,.118,.113,0x67bcaa)
-   for(let j of [-1,1])bead(...pt(2.057,5.664,j*.083).toArray(),.081,.138,.061,j<0?0x92c766:0x7abc76,0,[0,a,-j*.943,'YXZ'])
+   for(let j of [-1,1])bead(...pt(2.057,5.664,j*.083).toArray(),.081,.138,.061,j<0?0x98d826:0x30982c,0,[0,a,-j*.943,'YXZ'])
   }
-  cap(x,7.923,z,[[1.411,-.13],[2.109,-.033],[2.281,.092],[2.319,.199],[2.246,.327],[2.071,.419],[1.896,.646],[1.628,1.07],[1.295,1.479],[.86,1.849],[.492,2.121],[.14,2.211],[.023,2.236]],10,.054,.116,0xe36351,0xffad77)
+  // The school is set into a bank, not a medieval keep: a wide, wind-blown
+  // hat of reed bundles overhangs the work room. Each twist has a dark
+  // undercut, a bright cut end and one crooked strand catching the sun.
+  const eaves=7.89,twists=34
+  function roofBlade(a,b,h=0){
+   const slouch=.17*sin(a*3+.67)+.063*cos(a*5)
+   const radius=.12+2.594*pow(1-b,1.39)+.11*sin(b*PI)+h
+   return v(x+radius*sin(a)-.24*b*b,eaves+2.583*b+slouch*(1-b)**2,z+radius*cos(a)+.062*b)
+  }
+  for(let i=0;i<twists;i++){
+   const g=new T.PlaneGeometry(1,1,5,9),p=g.attributes.position
+   const a=i*tau/twists
+   const hues=[0xdb7012,0xec8722,0xf39b1b,0xeb7920,0xf2a126]
+   for(let j=0;j<=9;j++)for(let k=0;k<=5;k++){
+    const u=2*k/5-1,t=j/9,fold=1-u*u
+    let pt=roofBlade(a+(u*.538+.4*t)*tau/twists,t,.076*fold*(1-t)+.03)
+    pt.y-=(1-t)**5*(.147*fold+.088*cos(a*13.571))
+    p.setXYZ(j*6+k,...pt.toArray())
+   }
+   g.computeVertexNormals()
+   const normals=g.attributes.normal.array
+   for(let i=0;i<normals.length;i++)normals[i]*=-1
+   geom(g,v(),unit,(_,n,k)=>{
+    let t=floor(k/6)/9,u=sin(PI*(k%6)/5)
+    return mix(0xbc4b0b,mix(hues[i%5],0xffcd43,.84*t),.43+.54*u)
+   })
+   let q=[]
+   for(let k=0;k<=9;k++)q.push(roofBlade(a+.057*k/9,k/9,.122-.069*k/9))
+   curve(q,.022,.01,0xffbf41,10,4)
+   let under=roofBlade(a,.006,-.13)
+   let down=v(x+1.971*sin(a),7.684,z+1.971*cos(a))
+   pole(down,under,.092,.064,i%2?oak:walnut,6,6)
+  }
+  cap(x,eaves-.129,z,[[1.41,-.113],[2.024,-.058],[2.57,.002],[2.47,.198],[2.16,.35],[1.34,.781],[.46,1.798],[.02,2.407]],15,.014,.072,0x8a431b,0xbc6121)
+  for(let k=0;k<3;k++)rim(x-.209,10.08+k*.071,z,.39-.038*k,.063,k===1?marine:flax)
+
   for(let j of [-1,1])leafTip(x+.311*j,10.34+.067*j,z,.708,-j*.972,j>0?lime:leaf)
   bead(x,10.173,z,.243,.194,.243,honey)
   cyl(x,10.13,z,.058,1.913,oak)
-  banner(x,11.64,z,1.61,0xec7665)
+  banner(x,11.64,z,1.61,0xd64a08)
  }
  turf()
 
@@ -275,7 +355,7 @@ function academy(){
    panel(0,2.387,4.518,1.62,.19,.278,oak,6)
    if(i!==0){
     panel(0,2.43,3.585,1.026,1.144,.146,walnut)
-    panel(0,2.512,3.568,.88,1.006,.09,0xffc467,8)
+    panel(0,2.512,3.568,.88,1.006,.09,0xf2aa46,8)
     panel(0,2.586,3.568,.087,1.101,.101,oak)
     panel(0,2.586,3.656,.968,.082,.101,oak)
     panel(0,2.56,2.954,1.241,.17,.454,honey,6)
@@ -284,7 +364,7 @@ function academy(){
     for(let j=-1;j<=1;j++)spray(A+2.78*sin(a)+j*.23*cos(a),3.06,B+2.78*cos(a)-j*.23*sin(a),.154,j?leaf:coral,j?5:2)
    }
   }
-  classroomDoor(A,2.491,B+2.452,.599,0x62aaa0)
+  classroomDoor(A,2.491,B+2.452,.599,0x128b97)
   // Twisted staircase and railings. Keep the foot outside the desk aisle.
   let railL=[],railR=[]
   for(let i=0;i<11;i++){
@@ -326,19 +406,19 @@ function academy(){
   shape.computeVertexNormals()
   geom(shape,v(A,6.649,B),v(3.442,2.197,3.365),(p,n)=>{
    let angle=Math.atan2(p.z,p.x),blush=.39+p.y*.152+.052*cos(7*angle)+.039*sin(angle*3)
-   return mix(0xc93d46,0xff9973,sm(blush+.13))
+   return mix(0xb4490d,0xf4a332,sm(blush+.13))
   })
   // Blush freckles sit on the actual lobes rather than a spherical proxy.
   for(let i=0;i<29;i++){
    let a=i*2.39996,h=.298+.402*sin(i*1.71),u=sqrt(1-h*h),f=u*(1+.086*cos(a*7+.15*h))*(1-.032*h+.038*sin(a*2))
    let r=.071+.024*cos(1.2*i)
    let pos=v(A+3.442*f*cos(a),6.649+2.197*(h-.257*sm((h-.613)/.387)**2+.027*u*cos(a)),B+3.365*f*sin(a))
-   bead(...pos.toArray(),r,r*1.278,r,sin(i)>-.27?0xffc08a:0xffaf85)
+   bead(...pos.toArray(),r,r*1.278,r,sin(i)>-.27?0xffdb58:0xffb327)
   }
   cyl(A,4.543,B,2.718,.394,honey,0,2.896,32)
   cyl(A,4.903,B,2.928,.267,walnut,0,3.096,32)
   rim(A,5.128,B,3.087,.109,flax)
-  cyl(A,5.137,B,3.1,.294,0xe0654f,0,3.017,32)
+  cyl(A,5.137,B,3.1,.294,0xcb5811,0,3.017,32)
   for(let i=0;i<32;i++){
    let a=i*tau/32
    bead(A+2.844*sin(a),4.928,B+2.844*cos(a),.224,.267,.216,i%2?0xffdf92:0xffb672)
@@ -348,9 +428,9 @@ function academy(){
    const d=3.399*(1+.086*cos(7*(PI/2-a)))*(1+.038*sin(PI-2*a))
    let X=A+d*sin(a),Z=B+d*cos(a)
    let depth=(d)=>v(X+d*sin(a),6.617,Z+d*cos(a))
-   pole(depth(-.583),depth(.28),.664,.544,0xd87958,26)
+   pole(depth(-.583),depth(.28),.664,.544,0xb9601f,26)
    pole(depth(.28),depth(.378),.512,.512,0xffe4ac,28)
-   pole(depth(.39),depth(.411),.423,.422,0x81cad0,28,8)
+   pole(depth(.39),depth(.411),.423,.422,0x59bfd1,28,8)
    geom(new T.TorusGeometry(.414,.054,8,26),depth(.427),unit,0x518f88,[0,a,0])
    for(let k of [0,1])geom(cube,depth(.442),v(k?.759:.069,k?.07:.766,.081),0xffe8b4,[0,a,0])
   }
@@ -370,6 +450,34 @@ function academy(){
   }
   leafTip(A+1.188,9.763,B-.078,1.566,-1.112,leaf)
   leafTip(A-.473,9.381,B+.019,1.153,.961,0x8ccc58)
+  // An asymmetric brim of overlapping leaves makes the classroom read as
+  // part of its tree even from opposite the striped fence.
+  for(let j=0;j<22;j++){
+   const a=j*tau/22,g=new T.PlaneGeometry(1,1,6,9),pos=g.attributes.position
+   const palm=(t,k)=>{
+    const r=2.615+1.008*t+.173*sin(a*5.2)*t
+    const width=(.432+.257*sin(PI*t)-.424*t**4)*k
+    const h=5.56-.821*t*t+.123*sin(1.207*t*PI)+.152*sin(a*4.74)-.11*k*k
+    return v(A+r*sin(a)+width*cos(a),h,B+r*cos(a)-width*sin(a))
+   }
+   let ribs=[]
+   for(let k=0;k<=9;k++){
+    let t=k/9,root=palm(t,0);root.y+=.022;ribs.push(root)
+    for(let i=-3;i<=3;i++)pos.setXYZ(k*7+i+3,...palm(t,i/3).toArray())
+   }
+   g.computeVertexNormals()
+   geom(g,v(),unit,(_,n,i)=>mix(j%3===0?0x126345:0x1c7840,0x91c231,.12+.51*floor(i/7)/9+.112*abs(i%7-3)/3))
+   curve(ribs,.033,.012,0xa1ba30,9,5)
+   if(j%4===2){
+    let p=palm(.857,0)
+    for(let k=0;k<7;k++){
+     let s=.232-.014*k
+     const X=p.x+.082*sin(k*2.5),Z=p.z+.069*cos(k*2.5)
+     leafTip(X,p.y-.132*k,Z,s,k%2?2.261:4.14,k%3?deep:leaf)
+     if(k===2||k===5)bead(X+.088,p.y-.112*k,Z+.114,.068,.105,.075,berry)
+    }
+   }
+  }
   // Fresh-cut timber supports under the round platform.
   for(let i=0;i<10;i++){
    let a=tau*i/10+PI/10
@@ -416,7 +524,7 @@ function academy(){
  orrery.position.set(X,2.351,Z)
  orrery.rotation.z=-.331
  const moon=carousel(()=>{
-  bead(1.668,0,0,.183,.183,.183,0xff914e,5)
+  bead(1.668,0,0,.183,.183,.183,0xe96518,5)
   geom(new T.TorusGeometry(.249,.029,7,22),v(1.668,0,0),unit,0xffd068,[1.14,.17,.436],5)
   bead(-1.668,0,0,.095,.095,.095,0xe0feff,2)
  })
@@ -437,11 +545,18 @@ function academy(){
  disk(X,4.033,Z,.234,.074,marine)
  star(X,4.043,Z+.086,.354,gilt);bead(X,4.043,Z+.157,.123,.123,.069,pearl,2)
  shade(X,Z,2.281,2.291,.883);block(X,Z,1.89)
- let speed=.264,gear=.082
+ sails.name='academy-windmill'
+ orrery.name='academy-star-map'
+ moon.name='academy-orbit'
+ let speed=dawn.value>.9?.109:night.value>.9?.039:.281,gear=.082
  updates.push(t=>{
   const dt=frameDelta,k=1-exp(-dt*2.3)
-  speed=lerp(speed,t<boost?1.694:.23,k)
-  gear=lerp(gear,t<lit?1.046:.058,k)
+  // Still at first light, breezy after class. Winding the sails or the
+  // orrery by hand still overrides the environmental motion for a few seconds.
+  const gust=.89+.091*sin(1.093*t)+.068*cos(.34*t)
+  const wind=.287+.147*dusk.value-.236*night.value-.176*dawn.value
+  speed=lerp(speed,t<boost?1.694:wind*gust,k)
+  gear=lerp(gear,t<lit?1.046:.046+.137*night.value+.041*dusk.value,k)
   swirl-=dt*speed;sails.rotation.z=swirl
   orrery.rotation.y+=gear*dt
   moon.rotation.y-=dt*(.289+gear*1.44)
@@ -459,13 +574,13 @@ function academy(){
   ribbon.computeVertexNormals()
   for(let i=0;i<8;i++){
    let X=side*(2.674+1.079*i),Z=4.782
-   cyl(X,.089,Z,.073,.87,0xe55e65,0,.073,12)
+   cyl(X,.089,Z,.073,.87,0xe44827,0,.073,12)
    geom(ribbon,v(X,.121,Z),unit,pearl)
    for(let Y of [.186,.774,.952])cyl(X,Y,Z,.101,.059,Y===.186?marine:honey,0,.101,10)
    bead(X,1.094,Z,.133,.142,.133,pearl)
    shade(X,Z,.338,.32,.666)
    if(i>0){
-    for(let d of [.52,.839])inkLine([[prior,d,Z],[(X+prior)/2,d-.084,Z+.028],[X,d,Z]],d<.65?0x389a9e:0x348aca,.036)
+    for(let d of [.52,.839])inkLine([[prior,d,Z],[(X+prior)/2,d-.084,Z+.028],[X,d,Z]],d<.65?0x126b95:0x067ed6,.036)
     for(let j=0;j<2;j++){
      let u=lerp(prior,X,.245+.5*j)
      box(u,.082,Z,.515,.184,.324,j?0xd2c6b2:0xeadcc2)
@@ -511,7 +626,7 @@ function academy(){
   bead(sx,3.258,-10.047,.321,.34,.321,gilt,5);shade(sx,-10.07,.889,.834,.797)
   block(sx,-10.063,.598)
   if(side<0)tree(-12.17,2.267,6.197)
-  else tree(10.669,3.124,6.957,true)
+  else tree(10.669,3.124,6.957)
   for(let k=0;k<17;k++){
    let u=side*r(2.93,9.57),w=r(4.941,5.67)
    spray(u,.187,w,r(.094,.196),pick([white,coral,cream,gold]),1)
@@ -528,7 +643,7 @@ function academy(){
  for(let side of [-1,1])star(side*1.475,3.426,-9.451,.158,gold,5)
  for(let i=0;i<5;i++){
   let X=-2.727-i*.343,Y=4.481+.58*sin(i*2.33),W=-9.101+i*.219
-  orb(X,Y,W,.326,.417,.328,[0xf45458,0xffcc2b,0xf89d8d,0x29bfae,0xb88de9][i])
+  orb(X,Y,W,.326,.417,.328,[0xee440d,0xffc506,0x28a0ea,0x08ad73,0xf8aa19][i])
   bead(X-.088,Y+.166,W+.268,.069,.097,.027,0xffeed6)
   curve([[X,Y-.41,W],[X-.137,Y-1.26,W-.19],[-2.25,.543,-9.64]],.012,.012,chalk,11,5)
  }
@@ -555,7 +670,7 @@ function academy(){
     pole(q(side*(b+s*1.54),0,0),q(side*(b+s*2.27),0,0),s*.345,s*.034,ink,8)
    }else{
     pole(q(-b-s*.28,0,0),q(-b+s*.37,0,0),s*1.061,s*1.061,brass,10,5)
-    pole(q(-b-s*1.14,0,0),q(-b-s*.28,0,0),s,s,0xff8f82,10)
+    pole(q(-b-s*1.14,0,0),q(-b-s*.28,0,0),s,s,0xed6026,10)
    }
   }
   box(x,y+s*.842,z+s*.307,len*.812,s*.091,s*.391,flax,[.398,0,0])
@@ -599,7 +714,7 @@ function academy(){
    if(i===1){
     // A miniature model for flight class: glider, folded paper and chalk.
     let X=u+.153,Z=w+.183
-    for(let j of [-1,1])cut([[0,.06],[.041,.013],[j*.251,.128],[j*.283,.183],[j*.162,.202],[j*.037,.171]],j===1?0x7cc1c8:0xffbd69,X,1.02,Z,.113,.016,[0,.259,.137])
+    for(let j of [-1,1])cut([[0,.06],[.041,.013],[j*.251,.128],[j*.283,.183],[j*.162,.202],[j*.037,.171]],j===1?0x36a69b:0xffba37,X,1.02,Z,.113,.016,[0,.259,.137])
     sprout(X,1.137,Z+.051,.235)
     cyl(X,.926,Z,.178,.073,honey,0,.186,12)
    }
@@ -611,6 +726,53 @@ function academy(){
   }
   block(u,w,1.38)
  }
+ // One student's nature journal left open across the front of the desk.
+ // Each page curls away from a bound gutter; its rules, leaf study and
+ // stitched edge follow the same surface instead of floating at constant Y.
+ function fieldBook(u,w){
+  const t=.586,Y=.947
+  function page(side,s,b,h=0){
+   const curl=.084*sin(s*PI*.9)+.066*pow(s,6)+.051*b*s
+   return v(u+side*.692*s,Y+.611*b+curl+h,w-.457*b+.228*curl+h*.971)
+  }
+  for(let side of [-1,1]){
+   for(let j of [-1,0]){
+    const g=new T.PlaneGeometry(1,1,10,4),p=g.attributes.position
+    for(let k=0;k<=4;k++)for(let i=0;i<=10;i++){
+     const s=i*.1,b=k/4
+     const point=page(side,s*(1-.041*j),b*(1-.047*j)+.024*j,j*.046)
+     p.setXYZ(k*11+i,...point.toArray())
+    }
+    g.computeVertexNormals()
+    geom(g,v(),unit,(_,n,i)=>j?col(0xa03215):mix(0xdc9c53,0xfff4b8,sm((i%11)/2.5)),null,j?7:0)
+   }
+   for(let j=0;j<6;j++){
+    if(side===1&&j>=2)continue
+    let guide=[]
+    for(let k=0;k<=8;k++)guide.push(page(side,.136+k*(j===5?.061:.091),.119+.144*j,.008))
+    curve(guide,j===5?.017:.009,.009,j===5?0xc45823:0x916044,9,4)
+   }
+   for(let j of [0,1]){
+    let row=[]
+    for(let k=0;k<=10;k++)row.push(page(side,k/10,j,-.016))
+    curve(row,.023,.022,0xf2cb75,10,5)
+   }
+  }
+  // Pressed herb specimen with side veins, held by two little tabs.
+  curve([page(1,.372,.429,.013),page(1,.521,.616,.013),page(1,.433,.842,.013)],.014,.009,0x2f762f,7,5)
+  for(let k=0;k<3;k++){
+   const q=page(1,[.337,.651,.351][k],.557+.133*k,.024)
+   bead(...q.toArray(),.139,.057,.029,k===1?0x388233:0x8cb527,0,[0,0,k===1?.559:-.436])
+  }
+  for(let j=0;j<4;j++){
+   geom(new T.TorusGeometry(.044,.011,5,12),page(1,0,.127+j*.244,.023),unit,brass,[.971,0,0],5)
+  }
+  for(let side of [-1,1]){
+   const q=page(side,.71,.78,-.045)
+   pole(q,v(q.x,.893,w-.473),.041,.049,oak,6,6)
+  }
+ }
+ fieldBook(-5.89,1.791)
  // A noticeboard in illustrated, individual boards rather than one flat plane.
  function notice(){
   let u=6.77,w=.84
@@ -625,14 +787,40 @@ function academy(){
   for(let h of [.776,2.175])box(u,h,w+.026,2.462,.135,.263,oak)
   for(let i=-8;i<=8;i++){
    let X=u+i*.151,Y=2.435-.023*abs(i)
-   box(X,Y,w,.164,.113,.677,i%2?0xe77354:0xec865b,[0,0,-.135*Math.sign(i)])
+   box(X,Y,w,.164,.113,.677,i%2?0xc5460a:0xdc621d,[0,0,-.135*Math.sign(i)])
    bead(X,Y-.041,w+.347,.088,.081,.068,flax)
   }
-  for(let i=-7;i<=7;i++)bead(u+i*.154,2.158,w+.177,.049,.049,.048,[0xff9dbc,0xffef8a,0x97e1ed][(i+9)%3],2)
+  for(let i=-7;i<=7;i++)bead(u+i*.154,2.158,w+.177,.049,.049,.048,[0xf58b22,0xf4df32,0x7ccfea][(i+9)%3],2)
   box(u,1.565,w+.133,1.985,.948,.097,marine,null,6)
   box(u,1.562,w+.188,1.902,.868,.039,0x1b6559)
   inscription(u,1.734,w+.219,1.807,.471,'拉姆开学啦','#fff1bd','#17422b')
-  inscription(u,1.34,w+.226,1.011,.264,'飞行课','#e7ffc4','#17422b')
+  // One chalk atlas, painted on entry; its four courses dissolve at the
+  // same speed as the sky. It is attached to the board, not the viewport.
+  const board=tex(512,544,(g,W,H)=>{
+   g.textAlign='center';g.textBaseline='middle';g.lineJoin='round'
+   g.font='900 100px "PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif'
+   for(let [i,name] of ['飞行课','放学啦','观星课','早读课'].entries()){
+    const h=68+136*i
+    g.strokeStyle='#17422b';g.lineWidth=9;g.strokeText(name,256,h,478)
+    g.fillStyle=['#fbffbb','#ffcf71','#abfaff','#d2ff95'][i];g.fillText(name,256,h,478)
+   }
+  })
+  board.anisotropy=4
+  const period=draw(new T.PlaneGeometry(1.368,.354),`
+   varying vec2 U;varying vec3 W;
+   void main(){U=uv;W=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(W,1.);}`,`
+   varying vec2 U;varying vec3 W;uniform sampler2D lessons;
+   void main(){
+    vec2 q=vec2(U.x,.004+.242*U.y);
+    float day=max(0.,1.-dusk-night-dawn);
+    vec4 c=texture2D(lessons,q+vec2(0.,.75))*day+texture2D(lessons,q+vec2(0.,.5))*dusk
+          +texture2D(lessons,q+vec2(0.,.25))*night+texture2D(lessons,q)*dawn;
+    if(c.a<.025)discard;
+    gl_FragColor=vec4(atmosphere(c.rgb,W),c.a);
+   }`,{lessons:{value:board}},{transparent:true,depthWrite:false,side:T.FrontSide})
+  period.position.set(u,1.34,w+.247);period.name='academy-lesson'
+  period.material.addEventListener('dispose',()=>board.dispose())
+
   for(let j of [-1,1]){
    star(u+.621*j,1.326,w+.214,.088,0xffed86,5)
    inkLine([[u+j*.145,1.322,w+.22],[u+j*.32,1.256,w+.22],[u+j*.494,1.319,w+.22]],0xf7dfb0,.013)
@@ -645,7 +833,7 @@ function academy(){
    geom(triangle,v(),unit,j>0?0xf1eed6:0xafdfce)
   }
   box(u,.966,w+.147,2.156,.097,.427,oak,null,6)
-  for(let k=0;k<3;k++)box(u-.622+k*.119,1.049,w+.173,.063,.063,.228,[pearl,gold,rose][k],[0,.198*k,0])
+  for(let k=0;k<3;k++)box(u-.622+k*.119,1.049,w+.173,.063,.063,.228,[pearl,gold,blue][k],[0,.198*k,0])
   // Thumbtacks, spare chalk, a cork eraser and the drawer runners.
   for(let side of [-1,1]){
    for(let h of [1.165,1.938])bead(u+side*.881,h,w+.217,.043,.042,.037,brass,5)
@@ -657,6 +845,68 @@ function academy(){
   shade(u,w,2.191,.76,.889);block(u,w,1.255)
  }
  notice()
+ // A thick, buckled sketchbook, propelling pencil and marked maple ruler.
+ // They nest against the earth bank, behind the schoolyard collision edge.
+ function studyKit(){
+  const u=8.29,w=-3.29
+  function pencilPost(X,Z,h,R,tilt,c){
+   const q=(y,f=0,d=0)=>v(X+sin(tilt)*y+cos(tilt)*f,cos(tilt)*y-sin(tilt)*f,Z+d)
+   const shell=(a,b,r,g,h,t=0,s=8)=>pole(q(a),q(b),r*R,g*R,h,s,t)
+   shell(-.34,.371,.971,.98,claret)
+   shell(.371,.847,1.04,1.041,brass,5,14)
+   for(let t of [.41,.47,.718,.812])shell(t,t+.047,1.065,1.068,t>.69?0xffe33d:0xad6920,0,14)
+   shell(.819,h,1,1,c)
+   shell(h,h+1.694*R,1,.276,0xffe498)
+   shell(h+1.665*R,h+2.419*R,.291,.053,ink)
+   // The flats are burnished on the side the light catches.
+   for(let k of [-1,1]){
+    pole(q(.832,k*.329*R,.927*R),q(h,k*.329*R,.927*R),.013,.014,k===1?0xffdc57:0xfff28e,4)
+   }
+   for(let j=0;j<3;j++){
+    let p=q(h-.37-.29*j,0,R)
+    star(...p.toArray(),.112,0xffeb8d)
+   }
+   shade(X,Z,.658,.58,.81)
+  }
+  // Giant school pencil and the paired ruler are visible even when the
+  // timetable is seen edge-on and the actual writing is unreadable.
+  pencilPost(u-.21,w,4.194,.31,-.176,0xe85c0e)
+  pencilPost(u+.053,w-.31,3.732,.244,.035,0x037f99)
+  const p=v(10.841,0,-3.568),theta=.284
+  const at=(u,h,d)=>v(p.x+cos(theta)*u+sin(theta)*h,cos(theta)*h-sin(theta)*u,p.z+d)
+  const slat=(u,h,d,w,b,l,c,t=0)=>geom(cube,at(u,h,d),v(w,b,l),c,[0,0,-theta],t)
+  slat(0,2.011,0,.711,4.651,.215,0xe9a839,6)
+  slat(-.292,2.074,.111,.032,4.465,.04,0xffdf83)
+  for(let k=0;k<42;k++){
+   const width=k%5===0?.369:k%2?.13:.226
+   slat(.344-width/2,.116+k*.097,.12,width,.027,.024,0x965427)
+  }
+  disk(...at(0,4.181,.11).toArray(),.097,.028,walnut)
+  // A little stack of paw-worn primers. Chamfered leaves, individually
+  // curved spines and an inset strip of gold on the covers catch side light.
+  function volume(X,Y,Z,L,D,H,c,a){
+   const pt=(u,h,w)=>v(X+cos(a)*u+sin(a)*w,h+Y,Z+cos(a)*w-sin(a)*u)
+   const slab=(u,h,w,b,t,d,c)=>box(...pt(u,h,w).toArray(),b,t,d,c,[0,a,0])
+   slab(0,0,0,L-.106,H-.08,D-.08,0xffe7ae)
+   for(let j of [-1,1])slab(0,j*H*.5,0,L,.084,D,c)
+   const spine=(u,t,r,c)=>pole(pt(u,0,D*.46),pt(t,0,D*.46),r,r,c,16)
+   spine(-L*.498,L*.498,H*.54,c)
+   for(let side of [-1,1]){
+    for(let k=0;k<2;k++){
+     const n=side*(L*.374+.084*k)
+     spine(n-.019,n+.019,.56*H,flax)
+    }
+   }
+   slab(0,.01,D*.47+H*.541,.706,.217,.041,flax)
+   slab(0,.01,D*.47+H*.541+.023,.632,.159,.016,walnut)
+   for(let k=-2;k<=2;k++)slab(k*.104,0,D*.47+H*.541+.036,.054,.055+.041*cos(k*1.7),.014,pearl)
+  }
+  volume(u-.014,.236,w+.093,1.915,1.29,.394,0xb5380e,.074)
+  volume(u+.095,.639,w+.052,1.876,1.29,.319,0x197785,-.123)
+  volume(u-.241,1.008,w+.061,1.593,1.319,.304,0x28734f,.056)
+  shade(u,w+.411,1.537,.827,.78)
+ }
+ studyKit()
  for(let i=0;i<34;i++){
   let W=9.261-i*.389,U=.83+2.073*sin(.39*(4-W))
   geom(pebble,v(U,.011,W),v(r(.5,.944),.091,r(.278,.521)),pick([0xe8b971,0xf7d58a,0xf4cc8e]),[0,r(-.44,.36),0],1)

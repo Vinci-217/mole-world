@@ -57,13 +57,13 @@ const file=pathToFileURL(path.resolve(__dirname,'../index.html')).href
     await capture(i,n)
    }
    if(night){
-    await page.keyboard.press('t');await page.keyboard.press('t')
+    await page.evaluate(()=>document.querySelector('button[data-hour=night]').click())
     await page.waitForFunction(()=>document.querySelector('#clock').getAttribute('aria-label').includes('星夜'))
     await page.evaluate(()=>new Promise(resolve=>{
      let n=0,t=performance.now();function tick(){if(++n>7&&performance.now()-t>1150)resolve();else requestAnimationFrame(tick)}tick()
     }))
     await capture(i,'night')
-    await page.keyboard.press('t')
+    await page.evaluate(()=>document.querySelector('button[data-hour=day]').click())
    }
   }
   assert.deepEqual(errors,[])

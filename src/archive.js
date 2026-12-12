@@ -52,9 +52,9 @@ const guide=[
  ['从红毯走过','老影像里的大厅，红毯从黑白格的地面上一路铺开。这里的彩窗、长廊和书架是重新建造的，留了一条能独自走到尽头的路。','轻点彩窗下方听钟声，转身沿着红毯走进光圈，回到广场。','2009 年大厅影像','https://www.bilibili.com/video/BV1i8411P7cu/',0],
  ['橱窗里的星期五','在早年的淘淘乐街，买衣服和去宠物店看拉姆，是两趟可以顺路办完的事。逛到橱窗前，会想起攒了好久的摩尔豆。','点正中的服装店或右边的宠物小铺，凑近看看橱窗。当前可逛街景，尚未开放店内。','2009 年 3 月街景','https://www.bilibili.com/video/BV1bK41117fb/',3],
  ['山顶的白雪','想起摩尔拉雅雪山，也许会先想起滑雪时从身边飞过去的树。这里把镜头留在雪松之间，能绕到小屋背光的一面。','点雪人的帽子，让雪下大一点。','早期地图回顾','https://www.taptap.cn/moment/152513051701022273',7],
- ['雾里是谁的脸','一位老玩家记得，过桥时雾里有一张张脸，后来才知道那是果实。林子里还有会发亮的萤火草。更早的故事里，这片森林曾是摩尔和拉姆的家。','点左边发光的种荚唤醒萤火，走进远处石门下的光圈去湖边。','黑森林探险回忆',player,6],
+ ['雾里是谁的脸','一位老玩家记得，过桥时雾里有一张张脸，后来才知道那是果实。林子里还有会发亮的萤火草。更早的故事里，这片森林曾是摩尔和拉姆的家。','点左边发光的种荚唤醒萤火，选「林间花灯」看石门后的水花。回到步道走进光圈，就能去湖边。','黑森林探险回忆',player,6],
  ['再走一次花径','沿着坡上的小路，往左能看见花藤拱门，往右是小屋。熟悉的四个视角还在。靠近拱门，能看见花朵间的空隙，也能从花丛之间望见屋顶。','走入花门下的光圈去前哨站，小屋通往学院，路牌通往湖边。','花海影像资料','https://www.bilibili.com/video/BV1YnLP6uE64/',7],
- ['从森林到湖边','故事里，摩尔原来住在黑森林的地洞里，拉姆住在大榕树上。一场大火毁了家园。幸存者逃出森林，到神秘湖畔重新安了家。','沿着栈桥向前看水里的倒影。点帆船可以再读这段往事。','世界观资料整理',historyPage,5],
+ ['从森林到湖边','故事里，摩尔原来住在黑森林的地洞里，拉姆住在大榕树上。一场大火毁了家园。幸存者逃出森林，到神秘湖畔重新安了家。','沿栈桥看帆船倒影，点帆船重读往事。选「湖岸俯瞰」看港湾全景，或换到「云水归帆」看群山。','世界观资料整理',historyPage,5],
  ['铁闸打开的暑假','2009 年暑假，一位玩家记得自己还在做见习骑士的训练，搬着沙袋，等着通往黑森林的铁闸打开。等真能进去了，听见林子里的音乐，脚步反倒慢了下来。','走近右侧铁闸，等它升起后踏进光圈，穿过门洞去黑森林。左边的塔钟也能敲响。','玩家回忆 · 2009 年暑假',player,4],
  ['九月，开学了','一张老截图里，彩旗下面拉着一条横幅，上面写着「2008年9月拉姆学院开学啦！」。那时带拉姆来上课，选好课程，就开始盼着它学成回家。','点风车让叶片转快，点蓝色星球，看一阵星光散开。','开学画面 · 玩家存档','https://www.zhihu.com/question/376670442/answer/1055191482',5]
 ]
@@ -67,7 +67,7 @@ function display(html){
  book.scrollTop=0
 }
 function chart(){
- display('<h2 id="heading">想去哪儿？</h2><div id="grid">'+[7,8,5,4,6,0,1,2,3].map(i=>'<button data-scene="'+i+'" class="'+(place===i?'here':'')+'"><img src="'+shots[i]+'" alt="">'+names[i]+'</button>').join('')+'</div><div id="air" role="group" aria-label="环境细节"><span>环境细节</span>'+airModes.map((s,j)=>'<button data-air="'+j+'" aria-pressed="'+(j===airMode)+'">'+s+'</button>').join('')+'</div><div id="score"><span></span><button id="chooseAudio">本地换曲</button><button id="clearAudio">恢复配乐</button></div><div class="note">走进光圈换景，点星光互动，靠近邻居读对白。滚轮或双指缩放，点下方地名复位。<br>非官方原创漫游 · 本地音频只在当前页面使用</div>')
+ display('<h2 id="heading">想去哪儿？</h2><div id="grid">'+[7,8,5,4,6,0,1,2,3].map(i=>'<button data-scene="'+i+'" class="'+(place===i?'here':'')+'"><img src="'+shots[i]+'" alt="">'+names[i]+'</button>').join('')+'</div><div id="air" role="group" aria-label="环境细节"><span>环境细节</span>'+airModes.map((s,j)=>'<button data-air="'+j+'" aria-pressed="'+(j===airMode)+'">'+s+'</button>').join('')+'</div><div id="score"><span></span><button id="chooseAudio">本地换曲</button><button id="clearAudio">恢复配乐</button></div><div class="note">走进光圈换景，点星光互动，靠近邻居读对白。滚轮或双指缩放，点下方地名复位。点时段图标或按 T 换时辰。<br>非官方原创漫游 · 本地音频只在当前页面使用</div>')
  // A file name is arbitrary text. Never interpolate it into page markup.
  const labelMusic=()=>{
   if(!book.open||!$('#score'))return
@@ -101,7 +101,7 @@ book.onclick=e=>{if(e.target!==book)return
 $('#read').onclick=memory;$('#chart').onclick=chart
 const ray=new T.Raycaster(),tip=$('#tip')
 function hit(e){
- if(flight||!active||book.open||transition)return
+ if(lensMode!=='walk'||flight||!active||book.open||transition)return
  ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},camera)
  let best=1,found
  for(let a of actions){
@@ -120,7 +120,8 @@ function hover(e){
 const projected=v()
 function glints(){
  const points=$('#points')
- points.hidden=auto||!!flight
+ points.hidden=auto||!!flight||lensMode!=='walk'
+ if(points.hidden)return
  for(let a of actions){
  projected.copy(a.at).project(camera)
  const {x,y,z}=projected

@@ -45,11 +45,11 @@ function localAir(i){
   }
   attr(geo,'position',pts,3);attr(geo,'variation',seeds,4)
   const m=new T.Points(geo,new T.ShaderMaterial({
-   uniforms:{time,night,dusk,scale:pointScale,tempo:airTempo},
+   uniforms:{time,night,dusk,dawn,scale:pointScale,tempo:airTempo},
    defines:{STREAM:kind},transparent:true,depthWrite:false,
    blending:kind===0||kind===4||kind===6||kind===8||kind===10?T.AdditiveBlending:T.NormalBlending,
    vertexShader:`
-   uniform float time,night,dusk,scale,tempo;
+   uniform float time,night,dusk,dawn,scale,tempo;
    attribute vec4 variation;
    varying vec3 tone;
    varying float roll,fade,tilt;
@@ -69,7 +69,9 @@ function localAir(i){
      p.y+=life*1.4+.12*cos(t*.8+k.z*9.);
      p.z+=.33*cos(t*.7+a);
      tone=mix(vec3(1.,.61,.29),vec3(1.,.94,.66),k.y);
-     fade*=.24+.53*pow(.5+.5*sin(t*1.4+a),3.);
+     float shaft=1.-smoothstep(.64,2.72,abs(p.x-(dawn-dusk)*(6.978-p.y)*.41));
+     tone=mix(tone,vec3(.51,.82,1.),.54*night+.16*dawn);
+     fade*=(.205+.48*pow(.5+.5*sin(t*1.4+a),3.))*(.42+.58*shaft)*(1.-.42*night);
      d=.024+.046*k.z;
     #elif STREAM==1
      // Spinning ochre/spring leaves in the canopy's lee.
@@ -85,7 +87,7 @@ function localAir(i){
      p.y+=life*(2.8+k.w*1.6);
      p.x+=.59*sin(1.2*t+a)-life*1.61;
      p.z+=.37*cos(t*.5+a);
-     tone=vec3(.72,.94,1.);
+     tone=vec3(.67,.952,1.);fade*=.91-.5*night;
      d=.065+.191*k.z*k.z;
     #elif STREAM==3
      // Wind skims loose powder past tree roots and over ankle-height drifts.
@@ -93,7 +95,7 @@ function localAir(i){
      p.x+=5.8*life-.7;
      p.y+=.25*life+.08*sin(t*2.5+a);
      p.z+=.22*cos(t*2.+a);
-     fade=sin(3.14159*life)*.36;
+     fade=sin(3.14159*life)*(.22+.21*dawn+.08*dusk);
      tone=vec3(.91,.97,1.);
      d=.077+.12*k.z;
     #elif STREAM==4
@@ -103,7 +105,7 @@ function localAir(i){
        .38*cos(t*.82+a)+.22*sin(t*.38+3.*k.z));
      tone=mix(vec3(.09,.76,.99),vec3(.59,1.,.64),k.y);
      d=.10+.193*k.z;
-     fade*=.16+.84*pow(.5+.5*sin(2.4*t+a),2.);
+     fade*=(.13+.77*pow(.5+.5*sin(2.4*t+a),2.))*(.42+.54*night+.31*dusk+.14*dawn);
     #elif STREAM==5
      // Backlit seed parachutes curve out of the grass towards the path.
      p.x+=position.x>0.?-1.54*life:1.54*life;
@@ -111,7 +113,7 @@ function localAir(i){
      roll=.53*sin(t*.93+a)+.22;
      d=.059+k.z*.083;
      tone=vec3(1.,.98,.81);
-     fade*=.77;
+     fade*=.6+.28*dawn-.49*night;
     #elif STREAM==6
      // Transient lights a finger's breadth above the water, off the pier.
      p.y+=.024*sin(2.*t+a);
@@ -119,15 +121,16 @@ function localAir(i){
      p.z+=.13*cos(1.7*t+a);
      d=.19+.18*k.z;
      tone=mix(vec3(.69,.96,1.),vec3(1.,.92,.53),k.y);
-     fade*=pow(.5+.5*sin(2.1*t+a),5.)*.79;
+     fade*=pow(.5+.5*sin(2.1*t+a),5.)*(.57+.24*dawn+.22*dusk);
     #elif STREAM==8
      // A small, warm cloud hangs close to the orchard and along the paths.
      // Dust is nearly clear at noon and becomes gold near the lanterns at dusk.
-     float nightfall=max(.63*dusk,night);
+     float nightfall=.79*dusk+night+.26*dawn;
      p+=vec3(.92*life+.168*cos(.94*t+a),.71*life+.17*sin(t*.83+a),.17*cos(a+.57*t));
-     tone=mix(vec3(1.,.902,.597),vec3(.984,.708,.215),nightfall*.82);
+     tone=mix(vec3(1.,.923,.603),vec3(.974,.746,.231),nightfall*.82);
+     tone=mix(tone,vec3(.738,.976,.926),.67*dawn);
      float lit=.5+.5*sin(2.26*t+k.x*35.);
-     fade*=(.38+.51*nightfall)*(.18+.82*lit*lit);
+     fade*=(.22+.41*nightfall+.11*dawn)*(.18+.82*lit*lit);
      d=(.045+.082*k.z)*(.94+nightfall*.57);
      tilt=.49+.47*k.w;
     #elif STREAM==9
@@ -142,18 +145,20 @@ function localAir(i){
      p.xz+=vec2(.163*sin(1.23*t+a),.29*cos(1.4*a+.67*t));
      p.y+=life*1.73+.14*sin(1.62*t+a);
      tone=mix(vec3(.29,.89,1.),vec3(.862,1.,.63),k.z);
-     fade*=.26+.57*pow(.5+.5*sin(1.9*t+a),4.);
+     fade*=(.17+.53*pow(.5+.5*sin(1.9*t+a),4.))*(.44+.53*night+.32*dusk+.21*dawn);
      d=.096+.155*k.w;
     #else
-     // A few flakes of warm pink blossom caught in the morning breeze.
+     // Pale osmanthus seeds leave the tree in a brief morning breeze.
      p+=vec3(-.61+1.55*life+.85*sin(t*.69+a),-life*position.y,.51*cos(t*.81+a));
      roll=t*(.65+k.y)+7.*k.w;
      tilt=1.+2.*abs(sin(t*1.48+a));
-     tone=mix(vec3(1.,.45,.53),vec3(1.,.931,.89),k.y);
+     tone=mix(vec3(.917,.699,.167),vec3(1.,.971,.744),k.y);
+     if(k.z>.64)tone=mix(vec3(.371,.659,.182),vec3(.845,.94,.407),k.y);
+     fade*=.69+.23*dawn-.41*night;
      d=.058+.071*k.z;
     #endif
     #if STREAM!=4 && STREAM!=8 && STREAM!=10
-     tone*=mix(mix(vec3(1.),vec3(1.,.8,.63),dusk),vec3(.44,.56,.89),night);
+     tone*=mix(mix(mix(vec3(1.),vec3(.839,.974,1.),dawn),vec3(1.,.838,.568),dusk),vec3(.46,.652,.841),night);
     #endif
     vec4 q=viewMatrix*vec4(p,1.);
     float z=-q.z;
@@ -180,7 +185,7 @@ function localAir(i){
     #elif STREAM==2
      w=.065+.66*exp(-135.*(d-.82)*(d-.82));
      w+=.93*exp(-89.*dot(p+vec2(.32,.52),p+vec2(.32,.52)));
-     c=mix(c,vec3(1.,.71,.84),smoothstep(.27,.74,p.y));
+     c=mix(c,vec3(1.,.881,.612),smoothstep(.27,.74,p.y));
     #elif STREAM==3
      p.y=(p.y-.15*p.x)*3.;
      w=exp(-3.43*dot(p,p));
@@ -216,10 +221,10 @@ function localAir(i){
   scene.add(m);streams.push({obj:m,count:n,threshold})
  }
  if(i===0||i===2||i===8){
-  particles(i===0?134:94,7,j=>[(j%2?1:-1)*num(4,8),num(3,8),num(-5,7)])
+  particles(i===0?97:71,7,j=>[(j%2?1:-1)*num(4,8),num(3,8),num(-5,7)])
  }
  if(i===1){
-  particles(349,0,j=>[j%3?(j%2?1:-1)*num(2.78,5.39):num(-1.85,1.85),num(.5,6.3),num(-8,5)])
+  particles(286,0,j=>[j%3?(j%2?1:-1)*num(2.78,5.39):num(-1.85,1.85),num(.5,6.3),num(-8,5)])
   roseLight()
  }
  if(i===2)particles(61,2,j=>[num(4.67,6.85),num(.41,1.2),num(-5.75,-3.44)])
@@ -233,7 +238,7 @@ function localAir(i){
   particles(272,6,j=>[(j%2?1:-1)*num(2.02,8.2),.061,num(-9,.97)])
   riverSkimmers()
  }
- if(i===7||i===8)particles(i===7?155:86,1,j=>[(j%2?1:-1)*num(2.63,8.31),num(3.19,7.48),num(-7.4,7.1)])
+ if(i===7||i===8)particles(i===7?111:69,1,j=>[(j%2?1:-1)*num(2.63,8.31),num(3.19,7.48),num(-7.4,7.1)])
  if(i===8)paperFlight()
  if([0,2,5,6,7,8].includes(i)){
   const amount=[115,0,103,0,0,84,96,148,139][i]
@@ -276,10 +281,10 @@ function valleySwifts(region){
  attribute float trim,swift;
  varying float K;
  void main(){
-  float s=swift,r=time*.071-.58-.083*s;
+  float s=swift,r=time*.071-.58-.083*s+.43*dawn-.19*dusk;
   float trail=(mod(s,2.)<.5?1.:-1.)*s;
   float radius=30.16+1.84*trail;
-  vec3 center=vec3(radius*sin(r),19.31+1.03*trail+1.14*cos(2.79*r+s),-radius*cos(r));
+  vec3 center=vec3(radius*sin(r),15.59-2.12*dawn+1.03*trail+1.14*cos(2.79*r+s),-radius*cos(r));
   vec3 p=position*(1.-.041*s);
   float outboard=abs(p.z);
   p.y+=outboard*mix(-.15,.31*sin(8.1*time+s*1.76-.9*outboard),smoothstep(.03,.84,sin(2.15*r+.77*time+s*.93)));
@@ -298,46 +303,68 @@ function valleySwifts(region){
  m.name='valley-swifts'
  streams.push({obj:m,threshold:1})
 }
-// Window-anchored light cones and a fragmented rosette on the tiled floor.
-// Colours are very faint during daytime and soften at dusk, to keep the visit legible.
+// The eight leaded petals revolve with the *light*, not with the camera.
+// Shafts start at the masonry and meet the pool on the chessboard. Only the
+// floor end slides to the east or west; the stained glass stays in its frame.
 function roseLight(){
  const rayGeo=new T.BufferGeometry(),xyz=[],uv=[],idx=[]
  for(let j=0;j<3;j++){
-  let x=[-5.3,0,5.3][j], y=j===1?6.84:5.66, w=j===1?1.93:.7
-  let bottom=v(.44*x,.015,.52),top=v(x,y,-9.87)
-  for(let k=0;k<=36;k++){
-   const a=k*tau/36
-   xyz.push(top.x+w*cos(a),top.y+w*sin(a),top.z,bottom.x+w*1.9*cos(a),bottom.y,bottom.z+w*2.05*sin(a))
-   uv.push(k/36,0,k/36,1)
+  let x=[-5.3,0,5.3][j], y=j===1?6.978:5.66, w=j===1?1.93:.7
+  let bottom=v(.54*x,.038,-.31),top=v(x,y,j===1?-10.09:-9.87)
+  for(let k=0;k<=48;k++){
+   const a=k*tau/48
+   xyz.push(top.x+w*cos(a),top.y+w*sin(a),top.z,bottom.x+w*1.78*cos(a),bottom.y,bottom.z+w*2.13*sin(a))
+   uv.push(k/48,0,k/48,1)
    const u=xyz.length/3-2
    if(k)idx.push(u-2,u-1,u,u-1,u+1,u)
   }
  }
  attr(rayGeo,'position',xyz,3);attr(rayGeo,'uv',uv,2);rayGeo.setIndex(idx)
- const veil=draw(rayGeo,`
- varying vec2 p;
- void main(){p=uv;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`,`
+ const motion=`
+ vec3 trackWindow(){return vec3(2.44*dawn-2.56*dusk+1.05*night,0.,1.64*(dusk+dawn)+.26*night);}
+ `
+ const veil=draw(rayGeo,motion+`
  varying vec2 p;
  void main(){
-  vec3 c=mix(vec3(.41,.83,1.),vec3(1.,.62,.32),.55+.41*sin(37.7*p.x));
-  float f=.064*(.65+.32*sin(113.1*p.x)+.19*cos(50.26*p.x+time*.31));
-  gl_FragColor=vec4(c,f*(1.-smoothstep(.09,1.,p.y))*(1.-night*.68));
+  p=uv;
+  gl_Position=projectionMatrix*viewMatrix*vec4(position+trackWindow()*p.y,1.);
+ }`,`
+ varying vec2 p;
+ void main(){
+  float seam=.5+.5*cos(50.26548*p.x);
+  vec3 gem=mix(vec3(.237,.716,1.),vec3(1.,.764,.265),.62+.33*sin(25.1327*p.x));
+  gem=mix(gem,vec3(.233,.77,1.),.62*night);
+  float ray=.013+.033*seam+.007*sin(144.51*p.x+time*.13);
+  float scatter=(1.-smoothstep(.78,1.,p.y))*(.52+.48*sin(3.14159*p.y));
+  gl_FragColor=vec4(gem,ray*scatter*(.94-.66*night+.297*dawn+.118*dusk));
  }`,{},{transparent:true,blending:T.AdditiveBlending,depthWrite:false})
- veil.renderOrder=2;streams.push({obj:veil,threshold:1})
- const glow=draw(new T.PlaneGeometry(8.5,11.5).rotateX(-PI/2),`
- varying vec2 k;
- void main(){k=2.*uv-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,`
+ veil.renderOrder=2;veil.frustumCulled=false;streams.push({obj:veil,threshold:1})
+ const glow=draw(new T.PlaneGeometry(8.5,10.56).rotateX(-PI/2),motion+`
  varying vec2 k;
  void main(){
-  float d=length(k),angle=atan(k.x,k.y),petal=.55+.36*cos(angle*12.);
-  vec3 c=mix(vec3(.16,.68,1.),vec3(1.,.28,.28),smoothstep(.2,.77,cos(angle*6.)));
-  vec3 warm=vec3(1.,.72,.31);
-  c=mix(c,warm,1.-smoothstep(.09,.27,d));
-  float crown=smoothstep(.63,.68,d)*(1.-smoothstep(.82,.87,d));
-  float ray=.08+.08*petal+.175*crown*(.38+.45*petal);
-  gl_FragColor=vec4(c,ray*(1.-smoothstep(.77,1.,d))*(1.-night*.6));
+  k=2.*uv-1.;
+  gl_Position=projectionMatrix*viewMatrix*(modelMatrix*vec4(position,1.)+vec4(trackWindow(),0.));
+ }`,`
+ varying vec2 k;
+ void main(){
+  float d=length(k),a=atan(k.x+.0001,k.y);
+  float theta=mod(a+.392699,.785398)-.392699;
+  vec2 petal=d*vec2(sin(theta),cos(theta));
+  float t=length((petal-vec2(0.,.511))*vec2(6.21,3.17));
+  float lead=1.-smoothstep(.87,1.036,t);
+  float core=1.-smoothstep(.19,.233,d);
+  float rim=smoothstep(.834,.854,d)*(1.-smoothstep(.883,.92,d));
+  float dots=smoothstep(.691,.78,d)*(1.-smoothstep(.782,.827,d))*pow(.5-.5*cos(8.*a),8.);
+  vec3 glass=mix(vec3(.137,.542,1.),vec3(1.,.693,.118),smoothstep(-.39,.34,-cos(4.*a)));
+  glass=mix(glass,vec3(.044,.978,.789),.63*smoothstep(.53,.93,sin(2.*a)));
+  glass=mix(glass,vec3(.37,.749,1.),.79*night);
+  glass=mix(glass,vec3(1.,.876,.39),clamp(core+rim+dots,0.,1.));
+  float halo=.073*exp(-d*d*1.44);
+  float shape=.116*rim+.139*core+.194*lead+.177*dots;
+  float energy=(.84+.33*dawn+.13*dusk-.57*night);
+  gl_FragColor=vec4(glass,(halo+shape)*energy*(1.-smoothstep(.886,.995,d)));
  }`,{},{transparent:true,depthWrite:false,blending:T.AdditiveBlending})
- glow.position.set(0,.069,-.31);glow.renderOrder=1
+ glow.position.set(0,.069,-.31);glow.renderOrder=1;glow.frustumCulled=false
  streams.push({obj:glow,threshold:0})
 }
 function paperFlight(){
@@ -357,7 +384,9 @@ function paperFlight(){
  varying vec3 C,W;
  void main(){gl_FragColor=vec4(atmosphere(light(C),W),1.);}`)
  streams.push({obj:plane,threshold:1})
- const course=t=>v(-.62+3.56*sin(t),3.15+.48*cos(2.0*t)+.22*sin(3.1*t),-.31+2.55*cos(t))
+ // Hunt the open strip above the lawn instead of crossing the gate lens.
+ plane.scale.setScalar(.61)
+ const course=t=>v(-1.44+2.62*sin(t),3.34+.38*cos(2.*t)+.16*sin(3.1*t),-1.58+2.02*cos(t))
  updates.push(t=>{
   if(!plane.visible)return
   const a=t*.42+.47,x=course(a),d=course(a+.04).sub(x)

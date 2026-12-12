@@ -126,7 +126,70 @@ const trailCraft=(()=>{
    return col(mix(shadeA,shadeB,.21*f+.79*sm((a.y+.08)/(profile[m][1]+.08))),.95+.05*f)
   },null,material)
  }
- return {ring,oct,spun,leaf,crate,barrel,coil,inscription,cap,planks}
+ // The landing and the lighted crossing use the same short storm lanterns.
+ // Water-blue glass by day; the flame appears inside its own lens at dusk.
+ // All the lenses in a scene share a draw. The cage and lid cast real shadows.
+ function watchLights(points){
+  const G=new T.BufferGeometry(),pos=[],bulb=[],index=[]
+  for(const [x,y,z,s] of points){
+   const eye=(h,R=0,a=0)=>v(x+s*R*sin(a),y+s*h,z+s*R*cos(a))
+   const patina=place===6?0x35656b:0x4e4843
+   for(const [h,d,r,t,c] of [[-.349,.101,.12,.156,patina],[-.257,.052,.185,.166,0xc59248],
+       [-.219,.042,.164,.157,patina],[.202,.041,.161,.19,patina],[.235,.044,.213,.239,0xdda353],
+       [.273,.108,.248,.113,patina],[.375,.055,.083,.059,0xd29840]]){
+    pole(eye(h),eye(h+d),s*r,s*t,c,12,c===patina?0:5)
+   }
+   for(let k=0;k<6;k++){
+    const a=tau*(k+.5)/6
+    curve([eye(-.216,.148,a),eye(-.104,.192,a),eye(.11,.176,a),eye(.235,.147,a)],s*.014,s*.015,patina,7,5)
+   }
+   ring(x,y+.478*s,z,.076*s,.014*s,0xae8447,true,5,12)
+   const n=16
+   for(const [b,[h,w]] of [[-.19,.139],[-.114,.177],[-.032,.183],[.13,.158],[.216,.139]].entries()){
+    for(let i=0;i<n;i++){
+     const a=i*tau/n,id=pos.length/3,l=id+(i===n-1?1-n:1)
+     pos.push(...eye(h,w,a).toArray());bulb.push(sin(a),h/.205,cos(a),x*.8+z*1.69)
+     if(b)index.push(id-n,l-n,id,id,l-n,l)
+    }
+   }
+   lamps.push([x,y,z,.91*s])
+  }
+  attr(G,'position',pos,3);attr(G,'bulb',bulb,4);G.setIndex(index)
+  const glass=draw(G,`attribute vec4 bulb;varying vec4 D;varying vec3 W;
+   void main(){D=bulb;W=position;gl_Position=projectionMatrix*viewMatrix*vec4(W,1.);}`,`
+   varying vec4 D;varying vec3 W;
+   void main(){
+    vec3 eye=normalize(cameraPosition-W);
+    vec2 N=normalize(D.xz),face=eye.xz/max(.001,length(eye.xz));
+    float side=dot(N,vec2(face.y,-face.x));
+    float reflected=1.-smoothstep(.045,.149,abs(side+.58-.12*D.y));
+    float rim=pow(abs(side),3.);
+    vec3 enamel=light(mix(vec3(.268,.559,.58),vec3(.828,.928,.849),.34+.23*D.y+.29*reflected+.19*rim));
+    float u=time*5.1+D.w;
+    float wave=sin(u)+.39*cos(u*2.3);
+    float h=clamp(.43+.7*D.y,0.,1.);
+    float r=length(vec2((side+.144*h*h*wave)*(1.05+1.2*h),D.y+.37-.079*wave));
+    float fire=smoothstep(.053+.079*fract(D.w),.566+.082*sin(D.w),lampPhase);
+    vec3 amber=mix(vec3(1.,.472,.114),vec3(1.,.844,.399),1.-smoothstep(.15,1.28,r));
+    amber+=vec3(.14,.22,.59)*(1.-smoothstep(.164,.579,r))+.099*reflected;
+    vec3 e=mix(enamel,amber*(.98+.033*wave),fire);
+    gl_FragColor=vec4(atmosphere(e,W),1.);
+   }`,{},{side:T.FrontSide})
+  glass.name='watch-lanterns'
+ }
+ // Low grass around the supplies, with only small clusters of seedheads.
+ // Keep the old scatter sequence intact, including the following tree layout.
+ function smallHedge(x,y,z,s){
+  const start=sprays.length
+  bush(x,y,z,s)
+  for(let i=start;i<sprays.length;i++){
+   const a=sprays[i]
+   if(a[7]===5)continue
+   a[3]*=.721
+   a.splice(4,3,...col([0xffdf64,0xfff2be,0x97c355,0xfab052,0xc3db77][i%5]))
+  }
+ }
+ return {ring,oct,spun,leaf,crate,barrel,coil,inscription,cap,planks,watchLights,smallHedge}
 })()
 // Static scenery uses the same vertex colours, sunlight and flower atlas as the meadow.
 function strand(x,y,z,len){
@@ -136,7 +199,7 @@ function strand(x,y,z,len){
  let t=i/6,u=x+.13*sin(t*3+a)
  pts.push(v(u,y-t,z+.15*sin(t*2)))
  spray(u,y-t,z+.1,.29*(1-.55*t/len),pick([0x589137,0x95bf3e,0x57a54b,0x276641]))
- if(r()<.28)spray(u+.11,y-t,z+.27,r(.064,.119),pick([cream,gold,lilac]),1)
+ if(r()<.28)spray(u+.11,y-t,z+.27,r(.064,.119),pick([cream,gold,0xe0b343]),1)
  }
  if(pts.length>2)curve(pts,.036,.008,0x387528,10,4)
 }
@@ -216,7 +279,7 @@ function banner(x,y,z,w,c){
 function hedgeWall(){
  const {oct,ring}=trailCraft
  const stones=[0xf5e6ca,0xe2d8c8,0xd7cdbe,0xffeed4,0xd9d4c6]
- const ash=()=>pick(stones), crimson=0xea6558
+ const ash=()=>pick(stones), crimson=0xda3525
  function arch(x,z,R,H,inner,gateDoor=false){
   const Y=H-R
   if(inner){
@@ -273,7 +336,7 @@ function hedgeWall(){
    p.setXYZ(k,u*w,y0,.088*sin(PI*t)+.047*cos(11*u)*(.27+.73*t)+.088*t*t)
   }
   fabric.computeVertexNormals()
-  const cloth=w>1?0xea695e:0x369d9d
+  const cloth=w>1?0xc93721:0x337d89
   geom(fabric,v(x,y,z),unit,(a,b,k)=>{
    const u=abs(a.x)/w,v=floor(k/17)
    return col(u>.402||v===13?0xffe8ad:cloth,1+.064*sin(11*u))
@@ -325,7 +388,7 @@ function hedgeWall(){
   oriel(-4.396+2.119*j,-4.176,1.58,.635)
   slitFlag(-4.396+1.947*j,5.324,-3.927,.912,1.806)
  }
- arch(-4.349,-4.154,1.263,3.126,0x367ca2)
+ arch(-4.349,-4.154,1.263,3.126,0x2968a1)
  const x=-4.349
  for(let [R,Z,c] of [[.901,-3.884,0x618682],[.784,-3.801,0xffdd9e],[.676,-3.742,0x408f95]]){
   pole(v(x,3.872,Z-.161),v(x,3.872,Z),R,R,c,28)
@@ -350,7 +413,7 @@ function hedgeWall(){
  }
  // Central round keep, then the smaller openwork gate to the right.
  turret(.036,-6.312,2.087,6.368)
- arch(.086,-4.213,.784,2.568,0xcc6542)
+ arch(.086,-4.213,.784,2.568,0xcb4022)
  for(let i=-1;i<=1;i++){
   let X=.081+i*.518,Y=3.498-.116*abs(i)
   box(X,Y,-4.24,.495,.614,.211,0x7e5736,[0,0,-i*.4])
@@ -365,7 +428,7 @@ function hedgeWall(){
   orb(X,7.929,Z,.093,.121,.092,gilt,null,5)
   banner(X,7.493,Z,1.439,crimson)
  }
- // Upper side wall above both stores, with a remote bell gathering the roofs.
+ // Upper side wall above both stores, with a lookout on the high ridge.
  for(let i=0;i<6;i++){
   let x=-10.83+i*1.454
   box(x,2.797,-8.365,1.446,5.608,1.196,0xcacab9,null,3)
@@ -375,7 +438,7 @@ function hedgeWall(){
   let X=4.12+j*2.425
   turret(X,-6.889,.802,4.122,false)
   for(let i of [-1,1])strand(X+i*.479,3.94,-6.206,r(.469,.839))
-  lamp(X,2.602,-5.966,.987)
+
  }
  // One silhouette, warm and pale toward the yard, cool beyond the threshold.
  arch(4.12,-6.139,1.647,3.367,null,true)
@@ -408,6 +471,43 @@ function hedgeWall(){
    let X=4.12+j*(1.34+.288*k)
    orb(X,3.924+.089*k,-6.026,.277,.226,.273,[0x8dbc69,0x66a456,0x94c965][k])
    orb(X+.067,4.021+.082*k,-5.797,.057,.066,.048,0xffb780)
+  }
+ }
+ // A rise of grey masonry and a flag watch behind the
+ // courtyard. Its stepped outline and swags break the line of the trees.
+ {
+  const X=-8.697,Z=-11.64
+  for(let k=0;k<3;k++){
+   const h=[4.563,1.719,1.067][k]
+   const y=[-.017,4.51,6.202][k]
+   oct(X,y+h*.5,Z,4.812-k*.442,h,3.225-k*.129,k===2?0xa9aea2:0x9f9c8d,-.126,3,.223)
+   oct(X,y+h,Z,4.991-k*.494,.21,3.452-k*.131,0xe3cf9f,-.126,0,.178)
+  }
+  for(let k=-2;k<3;k++){
+   const x=X+.786*k
+   oct(x,7.572,Z+1.352+.093*k,.479,.601,.591,0xd7c399,-.126)
+   box(x,6.819,Z+1.494+.094*k,.208,.637,.119,0x566468,[0,-.126,0])
+  }
+  for(let j of [-1,1]){
+   const x=X+j*1.548
+   cyl(x,7.119,Z,.079,2.822,0x905538,6,.048,8)
+   orb(x,9.977,Z,.098,.146,.101,0xedbf73)
+   banner(x,9.547,Z,1.792,0xcd3b19)
+  }
+  for(let m=0;m<3;m++){
+   const x=X-1.256+1.27*m
+   curve([[x-1.56,7.012,Z+1.569],[x-.72,6.232,Z+1.79],[x+.46,6.344,Z+1.825],[x+1.076,7.244,Z+1.958]],.043,.039,0x987446,11,5)
+  }
+ }
+ // Recessed vents and staggered windowsills beneath the parapet.
+ for(const [x,z,R,n] of [[-7.386,-4.476,1.141,3],[-1.414,-4.476,1.141,2],[.036,-6.312,2.087,4]]){
+  for(let i=0;i<n;i++){
+   const a=((i+.5)/n-.5)*2.47
+   const y=R>2?5.229:2.536
+   if(R>2&&abs(a)<.36)continue
+   const X=x+.949*R*sin(a),Z=z+.948*R*cos(a)
+   box(X,y,Z,.128,.569,.126,0x425866,[0,a,0])
+   box(X,y-.318,Z,.315,.097,.17,0xeee4ba,[0,a,0])
   }
  }
  // Leaf drapery: the darkness beyond the grille remains readable at noon.
@@ -513,7 +613,7 @@ function towerPost(x,z){
  }
  // A quilted canvas lookout with a rolled brim. Each hanging strip has a
  // small downward curl, and its rope returns to an actual corner post.
- trailCraft.cap(x,7.382,z,[[.88,-.07],[2.83,-.058],[3.047,.023],[3.086,.119],[2.967,.233],[2.763,.269],[2.376,.51],[1.932,.858],[1.418,1.209],[.931,1.513],[.547,1.843],[.306,2.169],[.031,2.29]],8,.092,.137,0x398c9a,0x85d4bf,7)
+ trailCraft.cap(x,7.382,z,[[.88,-.07],[2.83,-.058],[3.047,.023],[3.086,.119],[2.967,.233],[2.763,.269],[2.376,.51],[1.932,.858],[1.418,1.209],[.931,1.513],[.547,1.843],[.306,2.169],[.031,2.29]],8,.092,.137,0x345668,0x529883,7)
  for(let i=0;i<8;i++){
   const a=i*PI/4
   const rim=(h,d)=>v(x+d*sin(a),7.382+h,z+d*cos(a))
@@ -521,7 +621,7 @@ function towerPost(x,z){
   if(i%2)curve([rim(-.976,2.14),rim(-.51,2.31),rim(-.061,2.83)],.084,.122,0xa7744a,7,7)
  }
  trailCraft.spun(x,9.498,z,[[.105,0],[.254,.066],[.223,.168],[.078,.218]],0xf6d08b)
- cyl(x,9.62,z,.061,1.69,wood);banner(x,10.84,z,2.34,0xef705e)
+ cyl(x,9.62,z,.061,1.69,wood);banner(x,10.84,z,2.34,0xdf411e)
  // A slung timber nameplate on the lookout, with two visible hanging ties.
  for(let j of [-1,1])pole(v(x+.845+.76*j,4.96,z+2.043),v(x+.845+.76*j,4.342,z+2.152),.033,.031,0xf9d390,6)
  trailCraft.oct(x+.845,4.284,z+2.146,2.197,.677,.19,0xa57357,0,6,.44)
@@ -553,7 +653,7 @@ function pavilion(x,z){
  const V=(a,b,c)=>v(x+a,b,z+c)
  const level=(a,h,R)=>V(R*sin(a),h,R*cos(a))
  for(let i=0;i<16;i++){
-  const c=i%2?0xee806b:0xffe9c8,a=i*tau/16
+  const c=(i===1||i===14||i===6||i===9)?0xc84620:(i%2?0xf8ca78:0xffe2a4),a=i*tau/16
   const segment=(point,n,m,c)=>{
    let g=new T.PlaneGeometry(1,1,n,m),p=g.attributes.position
    for(let k=0;k<p.count;k++){
@@ -563,15 +663,15 @@ function pavilion(x,z){
    g.computeVertexNormals();geom(g,v(),unit,c,null,7)
   }
   segment((f,h)=>level((i+f)*tau/16,2.51+2.624*h-.126*sin(f*PI)*(1-h),2.62*(1-h)+.138*h-.121*sin(PI*h)+.119*sin(PI*f)*(1-h)),6,12,c)
-  segment((f,h)=>level((i+f)*tau/16,2.531-.126*sin(f*PI)-h*(.131+.222*sin(f*PI)),2.618+h*.054+.123*sin(PI*f)),6,4,col(c,.913))
-  if(i>=2&&i<14)segment((f,h)=>level((i+f)*tau/16,.051+2.46*h,2.35+.3*h+.128*sin(f*PI)+.038*sin(PI*h*1.42)),5,5,col(c,.951))
+  segment((f,h)=>level((i+f)*tau/16,2.531-.126*sin(f*PI)-h*(.131+.222*sin(f*PI)),2.618+h*.054+.123*sin(PI*f)),6,4,i%2?0xac3e1e:0xd95721)
+  if(i>=2&&i<14)segment((f,h)=>level((i+f)*tau/16,.051+2.46*h,2.35+.3*h+.128*sin(f*PI)+.038*sin(PI*h*1.42)),5,5,i===2||i===13?0xb74226:col(c,.872))
   if(i%2===0){
    pole(level(a,0,2.51),level(a,2.54,2.51),.077,.06,trim,7)
    curve([level(a,2.516,2.634),level(a,3.417,1.669),level(a,4.291,.844),level(a,5.131,.138)],.026,.018,0xfabb6d,12,5)
   }
  }
  shade(x,z,3.58,3.58,.85);cyl(x,0,z,.079,6.29,wood)
- banner(x,6.16,z,1.34,0xee6e5d)
+ banner(x,6.16,z,1.34,0xd93820)
  trailCraft.spun(x,5.043,z,[[.32,0],[.331,.094],[.233,.181],[.219,.232],[.083,.29]],0x58aa9e,20)
  // Rolled flap and two loops under the clear entrance.
  pole(v(x-1.638,2.238,z+2.052),v(x+1.638,2.238,z+2.052),.139,.143,0xf9dbad,12,7)
@@ -579,7 +679,7 @@ function pavilion(x,z){
   pole(v(x+.98*j-.052,2.238,z+2.052),v(x+.98*j+.052,2.238,z+2.052),.153,.153,0x57968b,12)
   for(let i=0;i<3;i++){
    let A=level(.781*j,1.39+.11*i,2.617),B=level(.719*j,.311,2.436),C=level(.672*j,1.398,2.698)
-   curve([level(j*(.571+.079*i),2.31,2.602),C,A,B],.039,.025,i===1?0xe09574:0xffdfab,9,5)
+   curve([level(j*(.571+.079*i),2.31,2.602),C,A,B],.039,.025,i===1?0xbb441c:0xffdfab,9,5)
   }
  }
  lamp(x,2.19,z+2.342,1.16)
@@ -594,6 +694,59 @@ function pavilion(x,z){
 function outpost(){
  const {oct,ring,barrel,crate,coil}=trailCraft
  meadow();hedgeWall();portcullis()
+ trailCraft.watchLights([-1,1].flatMap(j=>[4.03,9.36].map(z=>[1.94*j,1.57,z,.94])))
+ // The lamps in the yard are steady and hooded. On the far side of the
+ // drawbridge two open watch-fires answer each other as the shadows lengthen.
+ function fireBaskets(){
+  const p=[],data=[],ids=[]
+  for(const j of [-1,1]){
+   const x=4.12+j*2.079,z=-5.439
+   const pt=(a,h,d)=>v(x+d*sin(a),h,z+d*cos(a))
+   pole(v(x+.14*j,2.161,z-.721),v(x,2.32,z),.066,.047,0x665447,8)
+   pole(v(x+.14*j,1.904,z-.629),v(x,2.32,z),.034,.038,0x675244,8)
+   pole(pt(0,2.255,0),pt(0,2.474,0),.101,.202,0x493e37,9)
+   pole(pt(0,2.457,0),pt(0,2.519,0),.205,.222,0xbd7f39,10,5)
+   pole(pt(0,2.532,0),pt(0,2.601,0),.159,.147,0x3b3736,9)
+   for(let i=0;i<9;i++){
+    const a=i*tau/9
+    pole(pt(a,2.481,.19),pt(a,2.737,.231),.024,.021,0x694c39,6)
+    orb(...pt(a,2.677,.235).toArray(),.027,.027,.027,0xffbf47,null,5)
+   }
+   ring(x,2.679,z,.224,.028,0xa16c35,false,5)
+   lamps.push([x,2.77,z,1.11])
+   // Three independently bending, tapered tongues share the same brazier.
+   for(let k=0;k<3;k++)for(let i=0;i<=10;i++)for(let m=0;m<9;m++){
+    const t=i*.1,a=tau*m/9,s=k===0?1:k===1?.742:.551
+    const r=.153*(.824+.411*sin(PI*t*1.33))*(1.-t)*s
+    const u=p.length/3,l=u+(m===8?-8:1)
+    p.push(x+r*sin(a)+[0,.119,-.117][k],2.566+.807*t*s,z+r*cos(a)+.048*k)
+    data.push(t,k,.85*j+1.786*k)
+    if(i)ids.push(u-9,l-9,u,u,l-9,l)
+   }
+  }
+  const g=new T.BufferGeometry()
+  attr(g,'position',p,3);attr(g,'wick',data,3);g.setIndex(ids)
+  const fire=draw(g,`attribute vec3 wick;varying vec3 F; varying vec3 W;
+   void main(){
+    float t=wick.x,q=time*6.7+wick.z;
+    float s=smoothstep(.094+.14*step(4.1,position.x),.589,lampPhase);
+    float drift=.638*sin(q+7.83*t)+.36*cos(3.83*q-t*13.);
+    W=position;
+    W.x+=t*t*(.134+.163*drift);
+    W.y=2.549+s*(W.y-2.549)*(1.+.124*sin(q*1.6)+.089*drift);
+    W.z+=.071*t*sin(q*.86+8.34*t);
+    F=vec3(t,wick.y,s);
+    gl_Position=projectionMatrix*viewMatrix*vec4(W,1.);
+   }`,`varying vec3 F; varying vec3 W;
+   void main(){
+    if(F.z<.039)discard;
+    vec3 fire=mix(vec3(1.,.976,.588),vec3(1.,.263,.038),smoothstep(.05,1.06,F.x+.088*F.y));
+    gl_FragColor=vec4(fire,F.z*(1.-smoothstep(.64,1.021,F.x)));
+   }`,{},{side:T.FrontSide,transparent:true,depthWrite:false})
+  fire.name='gate-watch-fires'
+ }
+ fireBaskets()
+
  towerPost(-9.88,-2.634);pavilion(8.23,-2.834)
  boards(-1.194,-.88,1.802)
  for(let j of [-1,1]){
@@ -604,10 +757,10 @@ function outpost(){
  for(let j of [-1,1]){
   tree((j<0?11.03:11.993)*j,5.622,8.3)
   rail(v(1.94*j,0,9.42),v(1.94*j,0,3.93),3,false,true)
-  for(let z of [4.03,9.36])lamp(j*1.94,1.57,z,.94)
+
   for(let i=0;i<8;i++){
    let x=r(3.36,7.233)*j,z=r(3.26,10.86)
-   if(i%3===0)bush(x,.291,z,r(.372,.632))
+   if(i%3===0)trailCraft.smallHedge(x,.291,z,r(.372,.632))
    else geom(pebble,v(x,.04,z),v(.392,r(.192,.455),.387),pick([0x998b77,0x8d9a69,0xb6ab84]))
   }
   for(let i=0;i<4;i++){
@@ -687,8 +840,8 @@ function outpost(){
  // two actual envelopes held by the strap. Kept inside the old crate bounds.
  {
   const X=-6.731,Z=-.493,Y=.751
-  oct(X,Y+.271,Z,.783,.544,.541,0xe46e57,0,0,.241)
-  pole(v(X-.389,Y+.51,Z),v(X+.389,Y+.51,Z),.269,.269,0xe46e57,18)
+  oct(X,Y+.271,Z,.783,.544,.541,0xdb4d25,0,0,.241)
+  pole(v(X-.389,Y+.51,Z),v(X+.389,Y+.51,Z),.269,.269,0xdb4d25,18)
   oct(X,Y+.454,Z+.269,.573,.108,.042,0x77564e,0,0,.234)
   for(let i=0;i<2;i++){
    let u=X+.093*i,h=Y+.349+.035*i,D=Z+.299+.043*i

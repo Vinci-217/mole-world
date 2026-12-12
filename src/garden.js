@@ -12,10 +12,93 @@ let map;const shadow=tex(1536,1536,(g,w)=>{map=g;g.fillStyle='white';g.fillRect(
 function shade(x,z,w,d,a=.5,ang=0){
  const g=map;g.save();g.translate(x,z);g.rotate(ang);g.scale(w,d);let gr=g.createRadialGradient(0,0,0,0,0,1);gr.addColorStop(0,'rgba(0,0,0,'+a+')');gr.addColorStop(.6,'rgba(0,0,0,'+a*.6+')');gr.addColorStop(1,'transparent');g.fillStyle=gr;g.fillRect(-1,-1,2,2);g.restore()
 }
-let time={value:0},night={value:0},dusk={value:0}
-const shared={smap:{value:null},time,night,dusk,shadow:{value:shadow}}
+let time={value:0},night={value:0},dusk={value:0},dawn={value:0}
+const shared={smap:{value:null},time,night,dusk,dawn,shadow:{value:shadow}}
 const ambient={value:new T.Vector2(0,.023)};shared.ambient=ambient
 shared.region={value:5}
+// Four swatches per location: noon, sunset, moonlight, sunrise. Each row holds
+// zenith, sky band, horizon, reflected colour, lamp fraction, ground vapour.
+// Values are painted in display space just like the pigments on the models.
+// The sun moves in world space: instruments and water use the same vector.
+const sunPlates=[
+ [ // open court · cobalt, ivory, cinnabar
+  [0x207de2,0x70cbf7,0xfff6cb,0xfffdf6,.00,.03],
+  [0x155593,0xf69137,0xffdf8e,0xffcf9c,.73,.10],
+  [0x061b48,0x11498c,0x4c88ab,0x537eb4,.98,.06],
+  [0x247fb9,0x80d5d5,0xffeaa1,0xd4e9e9,.26,.28]],
+ [ // vaulted hall · lazurite and amber
+  [0x337fbe,0x5dd6ef,0xfff0c1,0xfff8e9,.03,.01],
+  [0x245283,0xde8736,0xffd065,0xf9c88d,.75,.01],
+  [0x0e1d52,0x314b7d,0x587e99,0x7584ad,1,.01],
+  [0x2175a6,0x71cddd,0xffefab,0xbfdde8,.31,.01]],
+ [ // stalls · persimmon, vermilion, turquoise shadows
+  [0x1f8eda,0x67d4f4,0xe5f7e5,0xfffdf1,.01,.03],
+  [0x144482,0xe87824,0xffcf6c,0xffbb83,.92,.12],
+  [0x06234a,0x155281,0x3c889c,0x55869e,1,.04],
+  [0x1e81b8,0x8bd8db,0xffeebe,0xd0e0e6,.36,.20]],
+ [ // clouds above the alpine tree line
+  [0x1359ca,0x70c5ff,0xe3fbff,0xf5fbff,0,.02],
+  [0x113e83,0xc88649,0xffd573,0xfccdb8,.49,.08],
+  [0x08245b,0x0b537e,0x639aac,0x6897c2,.98,.08],
+  [0x216fb0,0x7bc4ed,0xffedb4,0xc3e4fa,.19,.25]],
+ [ // light scattered through an evergreen canopy
+  [0x147688,0x44b9ac,0xc6f0b9,0xd8fcda,.33,.12],
+  [0x0b4e5a,0xc49a36,0xe0cf75,0xd3bf7d,.68,.23],
+  [0x041e35,0x065063,0x228483,0x398490,1,.18],
+  [0x116e80,0x65bdae,0xddebad,0x8fd4c6,.45,.46]],
+ [ // morning dew over the river meadow
+  [0x1779d1,0x6ccdee,0xf5fad3,0xfcfff1,0,.04],
+  [0x26568b,0xf09c36,0xffe38c,0xffce90,.56,.13],
+  [0x061d4d,0x154679,0x488a9c,0x5c8baf,.93,.12],
+  [0x2489b7,0x7ad6cb,0xf9f5a9,0xbce5da,.12,.37]],
+ [ // long sky and luminous water line
+  [0x145ab8,0x58bdf1,0xd6f6f8,0xf6fcff,0,.05],
+  [0x124880,0xd87b2d,0xffdf7a,0xffcc8d,.65,.16],
+  [0x021738,0x073667,0x3d809d,0x4580b5,1,.08],
+  [0x1764a2,0x5cc4d5,0xffeab0,0xa6d9ea,.25,.43]],
+ [ // garrison and the edge of the wild
+  [0x116cbd,0x6bc9dd,0xffefbd,0xf6fbed,.01,.06],
+  [0x114657,0xd58529,0xffd064,0xeac37f,.81,.16],
+  [0x061e36,0x0f4268,0x377889,0x467a97,1,.11],
+  [0x16668c,0x78c6bc,0xe7efac,0xadd5cd,.40,.35]],
+ [ // schoolyard · clear sun, the last lit classroom
+  [0x147ade,0x5ec7f1,0xf6facd,0xfefff1,0,.03],
+  [0x2c5496,0xe28d2d,0xffdf83,0xffce95,.61,.08],
+  [0x081c4d,0x185795,0x558fa7,0x5685bd,.78,.07],
+  [0x2778b8,0x7bd3dd,0xffefa9,0xcce7f0,.08,.26]]
+].map(rows=>rows.map(([high,mid,haze,ink,lamp,mist])=>[...col(high),...col(mid),...col(haze),...col(ink),lamp,mist]))
+// Shift the sky's main clearing around each skyline. The hall uses this
+// bearing only for the oculus and the light it throws on the chequered floor.
+const skyLanes=[
+ [.49,.54,.65,.38,-.25,.54,-.39,.43],
+ [.38,.62,.76,.29,-.63,.66,-.72,.24],
+ [.30,.63,.25,.39,-.66,.62,-.59,.42],
+ [.61,.59,.46,.29,-.445,.545,-.68,.37],
+ [.23,.58,.32,.42,-.25,.47,-.28,.33],
+ [.56,.51,.35,.41,-.32,.54,-.20,.34],
+ [.47,.49,.42,.22,-.18,.37,-.16,.24],
+ [.38,.63,.24,.47,-.24,.53,-.16,.43],
+ [.55,.57,.39,.48,-.27,.53,-.39,.43]]
+for(const key of ['sun','daylightKey','zenithInk','skyBand','horizonInk','reflectedInk'])shared[key]={value:v()}
+shared.lampPhase={value:0};shared.valleyMist={value:0}
+const plateMix=new Float32Array(14)
+function sunDial(i){
+ const a=dawn.value,b=dusk.value,c=night.value,d=max(0,1-a-b-c)
+ const rows=sunPlates[i],s=skyLanes[i],p=plateMix
+ for(let j=0;j<14;j++)p[j]=d*rows[0][j]+b*rows[1][j]+c*rows[2][j]+a*rows[3][j]
+ shared.zenithInk.value.fromArray(p)
+ shared.skyBand.value.fromArray(p,3)
+ shared.horizonInk.value.fromArray(p,6)
+ shared.reflectedInk.value.fromArray(p,9)
+ shared.lampPhase.value=p[12];shared.valleyMist.value=p[13]
+ const x=s[0]*d+s[2]*b+s[4]*c+s[6]*a,y=s[1]*d+s[3]*b+s[5]*c+s[7]*a
+ shared.sun.value.set(x,y,-1).normalize()
+ // A broad upward fill keeps the painted shopfronts readable, even when
+ // the low grazing key is behind them. Never grade the canvas or the UI.
+ shared.daylightKey.value.set(1.62*x,.26+1.26*y,.31-.69*(a+b)-.38*c).normalize()
+}
+sunDial(5)
+
 // Local pools of light are projected onto nearby paving and low foliage. Bake
 // a single camera-independent irradiance atlas on entry, not one draw per lamp.
 const lamplight=tex(512,512,g=>g.scale(16,16))
@@ -51,40 +134,55 @@ function bakeLamplight(i){
 }
 const gl=`
 uniform vec2 ambient;uniform float region;
-uniform float time,night,dusk;uniform sampler2D shadow,lamplight;
+uniform float time,night,dusk,dawn;uniform sampler2D shadow,lamplight;
 float hash(vec2 p){vec3 p3=fract(p.xyx*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
-vec3 sun=normalize(vec3(.49,.47,-1.));
-vec3 haze(){
- return mix(mix(vec3(.874,.953,.941),vec3(1.,.80,.66),dusk),vec3(.216,.355,.606),night);
-}
-// All supplied tints and painted atlases are authored in display space. This
-// gentle shoulder is applied to pigment *before* the reflected and veil light,
-// not to the canvas or to the player's interface.
+uniform vec3 sun,daylightKey,horizonInk,skyBand,zenithInk,reflectedInk;
+uniform float lampPhase,valleyMist;
+vec3 haze(){return horizonInk;}
+// The inking curve only acts on pigment. Lanterns, lettering, reflected
+// sunlight and atmospheric scattering stay independent of it.
 vec3 pastelInk(vec3 a){
  vec3 c=max(a,vec3(0.));
  float v=dot(c,vec3(.264,.646,.09));
  float chroma=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b));
- c=mix(c,vec3(v),.028+.064*smoothstep(.38,.93,chroma));
- vec3 shoulder=max(c-.83,vec3(0.));
- c=c-shoulder+shoulder/(1.+2.97*shoulder);
- return c+vec3(.026,.042,.052)*(1.-smoothstep(.11,.75,v));
+ c=mix(c,vec3(v),.018+.044*smoothstep(.47,.89,chroma));
+ vec3 shoulder=max(c-.865,vec3(0.));
+ c=c-shoulder+shoulder/(1.+3.97*shoulder);
+ return c+vec3(.011,.021,.027)*(1.-smoothstep(.11,.59,v));
 }
 vec3 light(vec3 c){
- vec3 day=pastelInk(c);
- vec3 evening=day*vec3(1.05,.805,.708)+vec3(.036,.003,.037);
- vec3 moon=day*vec3(.406,.525,.761)+vec3(.012,.029,.051);
- return mix(mix(day,evening,dusk),moon,night);
+ vec3 base=pastelInk(c);
+ float photo=dot(base,vec3(.245,.677,.078));
+ vec3 bounce=vec3(.019,.046,.079)*night+vec3(.012,.035,.037)*dawn+vec3(.032,.018,.007)*dusk;
+ return base*reflectedInk + bounce*(1.-photo*.69);
 }
-// A warm key, a cool broad skylight, and a peach bounce from the ground.
-// Lit and shaded sides retain different hues, even on light plaster.
-vec3 porcelain(vec3 normal0,float direct,float occ){
- float sky=.5+.5*normal0.y;
- vec3 indirect=mix(vec3(.742,.665,.722),vec3(.807,.898,.985),sky);
- vec3 key=mix(vec3(.904,.962,1.036),vec3(1.165,1.137,1.105),direct);
- vec3 result=mix(indirect,key,.14+.86*occ);
- result*=.802+.223*direct+.047*sky;
- return result;
+// Sunward plane and the cool side are separate pigments, not a multiply
+// filter. Near the horizon the sun just catches lips of roofs and leaves.
+vec3 porcelain(vec3 n,float direct,float occ){
+ float sky=.5+.5*n.y;
+ vec3 indirect=mix(vec3(.706,.665,.631),vec3(.781,.891,.986),sky);
+ vec3 key=mix(vec3(.883,.948,1.038),vec3(1.157,1.141,1.098),direct);
+ float grazing=dawn+dusk;
+ vec3 uplight=mix(vec3(.508,.716,.924),vec3(.743,.783,.994),dusk);
+ indirect=mix(indirect,uplight, .37*grazing);
+ key+=vec3(.105,.065,-.045)*dusk*smoothstep(.46,.92,direct);
+ key+=vec3(.184,.028,-.076)*dawn*smoothstep(.38,.92,direct);
+ vec3 result=mix(indirect,key,.126+.874*occ);
+ return result*(.812+.212*direct+.046*sky);
+}
+// A stripe of reflected sky remains on the upper lip of each pane. When
+// a building lights up, amber grows from the lintel, then fills the room.
+vec3 paneInk(vec3 base,vec3 w,float rim,float glint){
+ float panel=.5+.5*cos(2.63*w.x+1.59*w.z);
+ float local=clamp(1.29*lampPhase-.265*panel,0.,1.);
+ float gold=clamp(.62+.25*sin(4.31*w.y+.68*w.z)+.16*panel,0.,1.);
+ vec3 glass=mix(base,mix(skyBand,horizonInk,.26),min(.84,.29+.22*rim+.23*glint));
+ vec3 inside=mix(vec3(1.,.565,.122),vec3(1.,.941,.566),gold);
+ if(region==4.)inside=mix(vec3(.087,.668,.674),vec3(.735,1.,.494),gold);
+ if(region==1.)inside=mix(inside,base,.59);
+ vec3 warm=mix(light(glass),inside,local*(.917-.25*rim));
+ return warm+vec3(.097,.104,.093)*glint*(.85-.54*local);
 }
 uniform highp sampler3D cavityVolume;
 vec3 cavityShade(vec3 w,vec3 n){
@@ -102,50 +200,81 @@ vec3 cavityShade(vec3 w,vec3 n){
 }
 vec3 matteDoll(vec3 c,vec3 n,vec3 pos,float occ){
  vec3 eye=normalize(cameraPosition-pos);
- float wrap=.44+.56*dot(n,normalize(vec3(.47,.89,.49)));
+ float wrap=.44+.56*dot(n,normalize(daylightKey+vec3(.0,.14,.62)));
  float rim=pow(1.-clamp(abs(dot(n,eye)),0.,1.),2.4);
- vec3 porcelainLight=mix(vec3(.56,.50,.66),vec3(1.16,1.13,1.10),smoothstep(.0,1.,wrap));
+ vec3 porcelainLight=mix(vec3(.50,.568,.669),vec3(1.16,1.13,1.089),smoothstep(.0,1.,wrap));
  porcelainLight*=.84+.16*occ;
  return light(mix(c,c*porcelainLight,.30)+vec3(.051,.047,.044)*rim*(.55+.45*wrap));
 }
 vec3 atmosphere(vec3 c,vec3 pos){
  vec3 dir=pos-cameraPosition;
- float dist=length(dir),h=1.-exp(-pow(max(0.,dist-ambient.x)*ambient.y,2.));
- float sunlit=pow(max(0.,dot(dir/max(.001,dist),sun)),7.);
- float glow=(night+.47*dusk)*(1.-smoothstep(1.22,4.14,pos.y));
+ float dist=length(dir);
+ float h=1.-exp(-pow(max(0.,dist-ambient.x)*ambient.y,2.));
+ float sunlit=pow(max(0.,dot(dir/max(.001,dist),sun)),9.);
+ float glow=lampPhase*(1.-smoothstep(1.22,4.14,pos.y));
  if(glow>.005&&max(abs(pos.x),abs(pos.z))<15.95){
   vec3 pool=texture2D(lamplight,pos.xz*vec2(1.,-1.)/32.+.5).rgb;
-  float diffusion=.93+.07*sin(time*1.83+.39*pos.x)*cos(time*.74-.53*pos.z);
-  c+=pool*glow*diffusion*(.258+.27*c);
+  float diffusion=.966+.034*sin(time*1.83+.39*pos.x)*cos(time*.74-.53*pos.z);
+  c+=pool*glow*diffusion*(.282+.31*c);
  }
- // Depth is clear right by the camera, then falls into a blue-green valley.
+ // Long views desaturate into the local sky band, not into pink. Vapour
+ // gathers above the ground and the lake, never in front of near objects.
  float outdoor=region==1.?0.:1.;
- vec3 vapour=mix(mix(vec3(.609,.830,.921),vec3(.91,.681,.738),dusk),vec3(.226,.318,.55),night);
- vec3 fog=mix(vapour,haze(),smoothstep(.09,.89,h)*.75+night*.074);
- float aerial=outdoor*(.071*smoothstep(3.6,23.,dist)+.68*h);
- if(region==1.)aerial=.022*smoothstep(5.,21.,dist);
- if(region==5.)aerial*=.87;
- if(region==4.)aerial*=.46;
- c=mix(c,fog,aerial);
- c+=vec3(1.,.86,.64)*sunlit*(.042+dusk*.261)*(1.-night)*outdoor;
- if(region==7.)c=mix(c,vec3(.184,.424,.379),smoothstep(8.,21.,-pos.z)*.44);
- if(region==4.)c=mix(c,mix(vec3(.112,.394,.357),vec3(.064,.225,.312),night),smoothstep(5.,30.,dist)*.72);
+ vec3 vapour=mix(skyBand,haze(),.26+.53*smoothstep(.09,.89,h));
+ float aerial=outdoor*(.046*smoothstep(4.,23.,dist)+.71*h);
+ if(region==1.)aerial=.017*smoothstep(5.,21.,dist);
+ if(region==5.)aerial*=.83;
+ if(region==4.)aerial*=.52;
+ float ground=1.-smoothstep(-.75,region==6.?1.4:3.75,pos.y);
+ float layer=(.36+.64*ground)*smoothstep(4.65,24.,dist);
+ float mist=layer*valleyMist*outdoor;
+ if(region==4.)vapour=mix(vapour,vec3(.139,.461,.445),.31);
+ c=mix(c,vapour,min(.865,aerial+mist));
+ vec3 warm=mix(vec3(1.,.857,.611),vec3(.78,.893,1.),night);
+ c+=warm*sunlit*(.015+dusk*.147+dawn*.139+night*.016)*outdoor*smoothstep(1.,11.,dist);
+ if(region==7.)c=mix(c,mix(vec3(.135,.384,.303),vec3(.069,.203,.241),night),smoothstep(8.,21.,-pos.z)*.444);
+ if(region==4.){
+  // The canopy breaks sunlight into pools on the bridge and the path.
+  // Project onto the ray, not ground UV, so the same pool meets the rails.
+  vec2 leafPos=pos.xz-pos.y*sun.xz;
+  float leafLight=noise(leafPos*.98+vec2(.07,.043)*time);
+  float leafPatch=smoothstep(.56,.831,leafLight);
+  float beam=leafPatch*(1.-night)*smoothstep(2.,6.,dist)*(1.-smoothstep(6.5,17.,dist));
+  c+=vec3(.088,.076,.019)*beam;
+  c=mix(c,mix(vec3(.093,.388,.302),vec3(.039,.192,.249),night),smoothstep(5.,30.,dist)*.72);
+ }
  return c;
 }
 uniform sampler2D smap;
-float sunOcclusion(vec3 p){
- vec2 uv=(p.xz+p.y*vec2(-.86,.58))/46.+.5;
- if(max(abs(uv.x-.5),abs(uv.y-.5))>.498)return 1.;
- // A small tent kernel, independently biased on the sun-facing edge. Never
- // interpolate the stored heights themselves across a discontinuity.
+uniform sampler2D grazingMap;
+uniform vec2 noonCast,eastCast,westCast;
+float sampleOcclusion(vec3 p,vec2 slope,int pass){
+ vec2 uv=(p.xz+p.y*slope)/46.+.5;
+ if(max(abs(uv.x-.5),abs(uv.y-.5))>.497)return 1.;
+ // A small tent kernel, with its height test before the interpolation.
  float res=0.;
  for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
   vec2 tap=vec2(float(i),float(j));
-  float h=texture2D(smap,uv+tap*.00089).r*17.-4.;
-  float delta=p.y-h;
+  float h;
+  if(pass==0)h=texture2D(smap,uv+tap*.00089).r;
+  else {
+   vec2 a=uv+tap*.00142;
+   a.x=.5*a.x+(pass==1?0.:.5);
+   h=texture2D(grazingMap,a).r;
+  }
+  float delta=p.y-(h*17.-4.);
   res+=smoothstep(-.24,-.052,delta)*(2.-abs(tap.x))*(2.-abs(tap.y));
  }
  return res/16.;
+}
+float sunOcclusion(vec3 p){
+ float e=dawn+night,w=dusk,q=max(0.,1.-e-w),o=0.;
+ // Only the two neighbouring plates are required during a dissolve, and
+ // only one plate once the sky has settled. Moon shadows are much softer.
+ if(q>.0001)o+=sampleOcclusion(p,noonCast,0)*q;
+ if(e>.0001)o+=sampleOcclusion(p,eastCast,1)*(dawn+.44*night)+.56*night;
+ if(w>.0001)o+=sampleOcclusion(p,westCast,2)*w;
+ return clamp(o,0.,1.);
 }
 float shade(vec2 p){
  float oc=texture2D(shadow,p*vec2(1.,-1.)/64.+.5).r;
@@ -153,7 +282,8 @@ float shade(vec2 p){
  return clamp(oc+textureGrain*min(1.,(1.-oc)*5.),.04,1.);
 }
 vec3 garden(vec3 c,vec3 p,float oc){
- vec3 penumbra=region==4.?vec3(.43,.626,.756):vec3(.526,.614,.731);
+ vec3 penumbra=region==4.?vec3(.409,.616,.711):vec3(.486,.615,.743);
+ penumbra=mix(penumbra,vec3(.442,.604,.796),.61*(dawn+dusk));
  c*=mix(penumbra,vec3(1.031,1.016,1.001),oc);
  return atmosphere(light(c),p);
 }`
@@ -226,37 +356,69 @@ float starField(vec2 uv,float ceiling,float size){
 void main(){
  vec3 d=normalize(D);
  float y=max(d.y,0.),hill=smoothstep(0.,.44,y);
- float cold=region==3.?1.:0.;
- vec3 skyBlue=mix(vec3(.239,.643,.944),vec3(.348,.693,.965),cold);
- vec3 high=mix(mix(skyBlue,vec3(.38,.408,.774),dusk),vec3(.056,.096,.278),night);
- vec3 mid=mix(mix(vec3(.521,.827,.973),vec3(.934,.653,.684),dusk),vec3(.178,.258,.528),night);
- vec3 c=mix(haze(),mid,smoothstep(-.042,.278,y));
- c=mix(c,high,smoothstep(.12,.716,y));
- // Thin hand-brushed high cloud follows the tangent plane; at the horizon
- // its opacity falls away before the perspective frequency aliases.
+ float low=dawn+dusk;
+ vec3 high=zenithInk;
+ vec3 mid=mix(skyBand,zenithInk,.054+.13*low);
+ vec3 c=mix(haze(),mid,smoothstep(-.045,.286-.044*low,y));
+ c=mix(c,high,smoothstep(.108-.04*low,.68-.134*low,y));
+ // Fine cirrus in separate brush directions. The cloudlets drift without
+ // chopping up the lower silhouette of the solid painted banks.
  vec2 p=d.xz/(.245+abs(d.y));
  p=mat2(.95,-.31,.31,.95)*p;
  p+=.046*noise(p*4.+time*.002);
  float curl=noise(p*vec2(1.4,4.8)+time*.0027)*.53+noise(p*vec2(3.4,11.2))*.31+noise(p*vec2(9.,27.))*.16;
- float feather=smoothstep(.54,.86,curl)*(.165+.21*hill)*(1.-night*.64);
- c=mix(c,mix(vec3(.998,.999,1.),vec3(1.,.837,.726),dusk),feather);
- if(region==4.)c=mix(c,vec3(.121,.411,.495),.64*(1.-night));
- vec3 celestial=normalize(mix(sun,normalize(vec3(.57,.197,-1.)),dusk));
- float s=distance(d,celestial);
- vec3 amber=mix(vec3(1.,.977,.731),vec3(1.,.678,.346),dusk);
- c+=amber*(.223*exp(-s*5.03)+.48*exp(-s*19.1))*(1.-night);
- float disc=1.-smoothstep(.034,.038,s);
- c=mix(c,vec3(1.,1.,.958),disc*(1.-night));
+ float feather=smoothstep(.538,.834,curl)*(.108+.24*hill)*(1.-night*.77);
+ vec3 silk=mix(vec3(.995,1.,.984),horizonInk,low*.86);
+ c=mix(c,silk,feather);
+ // Off-axis scattering and soft beams above the sunrise. Everything is
+ // locked to a direction, including in the mirror, not to screen pixels.
+ float s=distance(d,sun);
+ vec3 amber=mix(mix(vec3(1.,.957,.663),vec3(1.,.778,.389),dusk),vec3(1.,.914,.605),dawn);
+ float radius=.031+.019*low;
+ float disc=1.-smoothstep(radius-.002,radius+.002,s);
+ float aura=.173*exp(-s*5.3)+.46*exp(-s*19.1);
+ if(low>.001){
+  vec2 streak=d.xy-sun.xy;
+  float arc=atan(streak.x+.0001,max(.01,streak.y));
+  float beam=noise(vec2(arc*9.,region+time*.022));
+  float cone=smoothstep(.04,.28,streak.y)*(1.-smoothstep(.35,.71,s));
+  c+=cone*amber*(.057+.108*beam)*low;
+  vec3 heated=mix(vec3(1.,.921,.476),vec3(1.,.611,.194),dusk);
+  c=mix(c,heated,low*.52*exp(-s*2.67));
+  aura+=low*(.261*exp(-s*2.47)+.26*exp(-s*12.));
+ }
+ c+=amber*aura*(1.-night);
+ c=mix(c,vec3(1.,1.,.932),disc*(1.-night));
  if(night>.002){
   vec2 starUV=d.xz/(1.02+y);
-  c+=night*smoothstep(.055,.37,y)*vec3(.871,.948,1.)*
-    (.93*starField(starUV*66.,.92,.105)+.64*starField(starUV*153.,.936,.154));
-  vec3 moonDirection=normalize(vec3(-.464,.596,-1.));
-  float sep=distance(d,moonDirection);
-  float circle=1.-smoothstep(.054,.056,sep);
-  float terminator=smoothstep(.048,.078,distance(d,normalize(moonDirection+vec3(-.034,.026,.022))));
-  c+=vec3(.481,.773,1.)*(.297*exp(-sep*7.)+.23*exp(-sep*28.))*night;
-  c=mix(c,vec3(.972,.985,1.),night*circle*(.066+.934*terminator));
+  float belt=dot(d,normalize(vec3(.91,-.37,-.02)));
+  float cloud=noise(starUV*18.76+26.43)*.7+noise(starUV*44.2)*.3;
+  float thread=exp(-27.*belt*belt)*smoothstep(.094,.59,y);
+  vec3 river=mix(vec3(.053,.194,.316),vec3(.091,.412,.403),step(4.,region));
+  c+=night*river*thread*(.062+.71*cloud*cloud);
+  c+=night*smoothstep(.075,.36,y)*vec3(.857,.942,1.)*
+    ((.73+.44*thread)*starField(starUV*64.,.914,.106)+(.43+.57*thread)*starField(starUV*142.,.944,.141));
+  // A single shooting star is occasionally visible above open water and
+  // fields. At night it crosses the zenith, not the buildings or the HUD.
+  if(region==5.||region==6.||region==8.){
+   float phase=mod(time+.71*region,29.);
+   if(phase<1.45&&d.z<0.){
+    vec2 tangent=normalize(vec2(-.92,-.38));
+    vec2 q=d.xy-vec2(.67,.58)-tangent*phase*.68;
+    float along=dot(q,tangent);
+    float line=dot(q,vec2(-tangent.y,tangent.x));
+    float wt=(1.-smoothstep(.0002,.0028,abs(line)))*smoothstep(-.17,0.,along)*step(along,0.);
+    wt+=.92*exp(-length(q)*216.);
+    c+=vec3(.7,.92,.98)*wt*night*smoothstep(.01,.21,phase)*(1.-smoothstep(1.,1.44,phase));
+   }
+  }
+  float disk=1.-smoothstep(.042,.046,s);
+  vec2 moonUV=d.xy-sun.xy;
+  float fleck=noise(moonUV*49.+.7*region)*.57+noise(moonUV*173.)*.43;
+  float edge=smoothstep(.014,.038,s);
+  vec3 lunar=mix(vec3(.984,1.,.852),vec3(.592,.864,.979),.34*fleck+.35*edge);
+  c+=vec3(.352,.731,1.)*(.209*exp(-s*7.)+.28*exp(-s*31.))*night;
+  c=mix(c,lunar,night*disk);
  }
  gl_FragColor=vec4(c,1.);
 }`,{},{depthWrite:false});sky.frustumCulled=false;sky.renderOrder=-9
@@ -346,11 +508,19 @@ function skyBanks(){
   vec4 raw=texture2D(pic,K.xy);
   if(raw.a<.004)discard;
   vec3 cloud=raw.rgb/max(.002,raw.a);
-  vec3 sunset=mix(vec3(.698,.594,.835),vec3(1.,.913,.766),smoothstep(.141,.87,fract(2.*K.y)));
-  cloud=mix(cloud,cloud*sunset,dusk);
-  cloud*=mix(vec3(1.),vec3(.298,.383,.651),night);
-  cloud=mix(cloud,haze(),K.z*.31);
-  gl_FragColor=vec4(cloud,raw.a*(.94-.20*K.z)*(1.-.241*night));
+  float height=fract(2.*K.y);
+  float tip=smoothstep(.18,.796,height);
+  float luma=clamp((cloud.r-.55)*2.18,0.,1.);
+  vec3 duskBase=mix(vec3(.361,.376,.512),vec3(1.,.824,.432),.54*tip+.46*luma);
+  vec3 dawnBase=mix(vec3(.325,.625,.711),vec3(1.,.976,.734),.43*tip+.57*luma);
+  vec3 moonBase=mix(zenithInk,skyBand,.51+.49*luma)+vec3(.092,.17,.212)*tip;
+  cloud=mix(cloud,duskBase,dusk);
+  cloud=mix(cloud,dawnBase,dawn);
+  cloud=mix(cloud,moonBase,night);
+  cloud=mix(cloud,haze(),K.z*.25);
+  float thin=1.-smoothstep(.23,.97,raw.a);
+  cloud+=vec3(.138,.133,.092)*thin*(dawn+dusk);
+  gl_FragColor=vec4(cloud,raw.a*(.924-.21*K.z)*(1.-.31*night));
  }`,{pic:{value:skyCloudAtlas}},{transparent:true,depthWrite:false,depthTest:true,side:T.FrontSide})
  mesh.renderOrder=-7;mesh.frustumCulled=false
 }
@@ -506,28 +676,49 @@ function footprintOcclusion(){
  }
  map.restore();shadow.needsUpdate=true
 }
+// Keep noon at native resolution. Two lower-frequency grazing plates share
+// a single sampler and 1.125 MiB of R8 data. Never bake on a clock tick.
+const lowerSize=size/2,lowDepth=new Uint8Array(lowerSize*lowerSize*2)
+const grazingMap=new T.DataTexture(lowDepth,2*lowerSize,lowerSize,T.RedFormat)
+shared.grazingMap={value:grazingMap}
+for(const name of ['noonCast','eastCast','westCast'])shared[name]={value:new T.Vector2()}
 function bake(){
  footprintOcclusion()
  bakeCavities()
  const proj=new Float32Array(P.length)
- for(let i=0;i<P.length;i+=3){
- proj[i]=(P[i]-P[i+1]*.86+23)*size/46;proj[i+1]=(P[i+2]+P[i+1]*.58+23)*size/46;proj[i+2]=(P[i+1]+4)*15
+ function plate(cast,span,stride,offset,buffer){
+  for(let i=0;i<P.length;i+=3){
+   proj[i]=(P[i]+P[i+1]*cast.x+23)*span/46
+   proj[i+1]=(P[i+2]+P[i+1]*cast.y+23)*span/46
+   proj[i+2]=(P[i+1]+4)*15
+  }
+  for(let i=0;i<I.length;i+=3){
+   let a=I[i]*3,b=I[i+1]*3,c=I[i+2]*3,x=proj[a],y=proj[a+1],u=proj[b],w=proj[b+1],e=proj[c],f=proj[c+1]
+   let x0=max(0,Math.ceil(min(x,u,e))),z0=max(0,Math.ceil(min(y,w,f))),x1=min(span-1,max(x,u,e)),z1=min(span-1,max(y,w,f))
+   if(x0>x1||z0>z1)continue
+   let d=(u-x)*(f-y)-(w-y)*(e-x)
+   if(!d)continue
+   for(let j=z0;j<=z1;j++)for(let k=x0;k<=x1;k++){
+    let p=((k-x)*(f-y)-(j-y)*(e-x))/d,q=((j-y)*(u-x)-(k-x)*(w-y))/d
+    if(p<0||q<0||p+q>1)continue
+    let h=proj[a+2]*(1-p-q)+proj[b+2]*p+proj[c+2]*q,at=j*stride+k+offset
+    if(h>buffer[at])buffer[at]=min(255,h)
+   }
+  }
  }
- for(let i=0;i<I.length;i+=3){
- let a=I[i]*3,b=I[i+1]*3,c=I[i+2]*3,x=proj[a],y=proj[a+1],u=proj[b],w=proj[b+1],e=proj[c],f=proj[c+1]
- let x0=max(0,Math.ceil(min(x,u,e))),z0=max(0,Math.ceil(min(y,w,f))),x1=min(size-1,max(x,u,e)),z1=min(size-1,max(y,w,f))
- if(x0>x1||z0>z1)continue
- let d=(u-x)*(f-y)-(w-y)*(e-x)
- if(!d)continue
- for(let j=z0;j<=z1;j++)for(let k=x0;k<=x1;k++){
- let p=((k-x)*(f-y)-(j-y)*(e-x))/d,q=((j-y)*(u-x)-(k-x)*(w-y))/d
- if(p<0||q<0||p+q>1)continue
- let h=proj[a+2]*(1-p-q)+proj[b+2]*p+proj[c+2]*q
- depth[j*size+k]=min(255,max(depth[j*size+k],h))
- }}
+ // Shallow exaggerated lateral shadows mark early and late hours, but
+ // limit their length so the small courtyard is never completely dark.
+ const lanes=skyLanes[place]
+ const day=shared.noonCast.value.set(-1.43*lanes[0],.66)
+ const east=shared.eastCast.value.set(1.08-.71*lanes[6],1.14)
+ const west=shared.westCast.value.set(-.94-.86*lanes[2],1.18)
+ plate(day,size,size,0,depth)
+ lowDepth.fill(0)
+ plate(east,lowerSize,size,0,lowDepth)
+ plate(west,lowerSize,size,lowerSize,lowDepth)
+ grazingMap.needsUpdate=true
  let tex=new T.DataTexture(depth,size,size,T.RedFormat);tex.needsUpdate=true;shared.smap.value?.dispose();shared.smap.value=tex
 }
-
 function oldFinish(){
  bake();
  let g=new T.BufferGeometry();attr(g,'position',P,3);attr(g,'normal',N,3);attr(g,'tint',C,4);g.setIndex(I)
@@ -547,7 +738,7 @@ function oldFinish(){
  gl_Position=projectionMatrix*viewMatrix*vec4(W,1.);}`,`
  varying vec4 color;varying vec3 W,B;void main(){
  vec3 n=normalize(B),c=color.rgb;
- float dif=dot(n,normalize(vec3(.87,.91,.28)));
+ float dif=dot(n,daylightKey);
  vec2 p=W.xz+W.y*vec2(.64,.45);
  float D=max(length(dFdx(W)),length(dFdy(W)));
  float pat=(noise(p*2.6)-.5)*.069+(noise(p*14.)-.5)*.054+(noise(p*61.)-.5)*.067*(1.-smoothstep(.007,.039,D));
@@ -566,16 +757,15 @@ function oldFinish(){
  }
  if(k>1.5 && k<2.5){
    float honey=.5+.5*sin(W.y*4.8+W.x*.9);
-   c=pastelInk(color.rgb)*vec3(1.,.933+.061*honey,.81+.193*honey)*(1.+night*.22);
+   c=pastelInk(color.rgb)*vec3(1.,.933+.061*honey,.81+.193*honey)*(.91+lampPhase*.26);
  }
  if(k>3.5 && k<4.5){
    float glint=smoothstep(.76,.87,sin(W.y*14.-W.x*10.-W.z*8.));
-   vec3 pane=mix(color.rgb,vec3(1.,.96,.76),.06+glint*.15);
-   c=mix(pane,vec3(1.,.67,.26),.07+.33*dusk+.51*night);
+   c=paneInk(color.rgb,W,.084,glint);
  }
  if(k>4.5 && k<5.5){
    vec3 eye=normalize(cameraPosition-W);
-   float flake=pow(max(dot(n,normalize(vec3(.44,.77,.39)+eye)),0.),18.);
+   float flake=pow(max(dot(n,normalize(daylightKey+eye)),0.),18.);
    c+=vec3(.273,.214,.122)*(.26+.32*night+.55*flake);
  }
  if(k>5.5 && k<6.5)c=mix(c,light(color.rgb),.56);
@@ -592,7 +782,7 @@ function oldFinish(){
  if(k>9.5&&k<10.5)c=color.rgb;
  // Low warm bounce from the eaves and amber panes after sunset.
  float porch=exp(-.52*dot(W-vec3(6.75,4.12,-7.63),W-vec3(6.75,4.12,-7.63)));
- c+=vec3(.24,.085,.016)*porch*(.17+night+.53*dusk);
+ c+=vec3(.24,.085,.016)*porch*(.068+lampPhase);
  float crown=exp(-.22*dot(W-vec3(5.2,7.2,-8.5),W-vec3(5.2,7.2,-8.5)));
  c+=vec3(.081,.041,.009)*crown*(.69+.4*night);
  gl_FragColor=vec4(atmosphere(c,W),1.);
@@ -619,7 +809,7 @@ function finish(){
   float chalk=noise(p*13.7)-.5;
   float grain=noise(p*63.)-.5;
   base*=1.+.039*cloud+.04*chalk*mid+.052*grain*fine;
-  vec3 key=normalize(vec3(.73,.96,.57));
+  vec3 key=daylightKey;
   float dif=dot(n,key);
   float direct=clamp(.378+.314*smoothstep(-.44,.55,dif)+n.y*.15+dif*.192,0.,1.);
   float occlusion=max(abs(W.x),abs(W.z))<17.?sunOcclusion(W):1.;
@@ -630,6 +820,7 @@ function finish(){
   float rim=pow(1.-edge,3.);
   float lobe=max(0.,dot(n,normalize(V+key)));
   vec3 reflected=reflect(-V,n),gloss=vec3(0.);
+  float paneGlint=0.;
   vec2 face=vec2(W.x+W.z,W.y);
   if(mode>.5&&mode<1.5)tone*=mix(vec3(.514,.634,.763),vec3(1.),shade(W.xz));
   if(mode>2.5&&mode<3.5){
@@ -683,14 +874,25 @@ function finish(){
    // Honey glass: frame-relative streaks and a cooler reflected sky move with the eye.
    float image=face.x-.64*face.y+reflected.x*.66-reflected.y*.39;
    float glint=1.-smoothstep(.029,.135,abs(fract(.78*image)-.36));
-   base=mix(base,vec3(.732,.936,.998),(.36+.32*rim+.25*glint)*(1.-night));
+   paneGlint=glint;
    base*=.906+.084*smoothstep(-.82,.66,reflected.y)+.064*glint;
    tone=vec3(1.);
   }
   vec3 c=light(base*tone);
-  if((mode>1.5&&mode<2.5)||(mode>7.5&&mode<8.5))c=base*(1.+night*.24);
+  if(mode>1.5&&mode<2.5){
+   // Flat enamel numerals and sparks share this mode too: only yellow
+   // glass is darkened when the wick is out, never lettering or eye glints.
+   float bulb=smoothstep(.32,.48,base.r-base.b)*smoothstep(.57,.82,base.g);
+   vec3 shadeGlass=mix(light(base)*.72,mix(skyBand,vec3(1.,.934,.653),.5),.37);
+   c=mix(base*(.977+lampPhase*.134),shadeGlass,bulb*(1.-lampPhase));
+  }
+  if(mode>7.5&&mode<8.5)c=paneInk(base,W,rim,paneGlint);
   c+=gloss*(.33+.67*occlusion)*(1.-night*.53);
-  c=mix(c,vec3(.351,.308,.366),.116*(1.-smoothstep(.016,.107,edge)));
+  // A small directional edge catches the rising and setting sun. Cavities
+  // stay cool even on white limestone.
+  float edgeSun=rim*max(0.,dot(n,sun))*(.21+.79*occlusion);
+  c+=vec3(.362,.24,.078)*edgeSun*(dawn+.82*dusk);
+  c=mix(c,vec3(.123,.203,.257),.164*(1.-smoothstep(.016,.107,edge)));
   if(mode>8.5&&mode<9.5)c=matteDoll(color.rgb,n,W,occlusion);
   if(mode>9.5&&mode<10.5)c=color.rgb;
   if(mode>10.5&&mode<11.5){
@@ -698,13 +900,13 @@ function finish(){
    vec3 u=W*.32;
    float brush=dot(wt,vec3(texture2D(orchardPigment,u.zy).r,
        texture2D(orchardPigment,u.xz).r,texture2D(orchardPigment,u.xy).r))-.48;
-   bool pinkLeaf=color.r>color.g+.083;
-   float sunLeaf=.436+.452*dot(n,normalize(vec3(.5,.878,.11)))+.14*brush+.173*cloud;
-   vec3 cool=pinkLeaf?vec3(.854,.699,.851):vec3(.567,.741,.785);
-   vec3 warm=pinkLeaf?vec3(1.097,1.141,1.075):vec3(1.099,1.091,.979);
+   bool russetLeaf=color.r>color.g+.083;
+   float sunLeaf=.436+.452*dot(n,daylightKey)+.14*brush+.173*cloud;
+   vec3 cool=russetLeaf?vec3(.783,.641,.537):vec3(.457,.733,.771);
+   vec3 warm=russetLeaf?vec3(1.123,1.176,.955):vec3(1.098,1.111,.961);
    vec3 leaf=mix(color.rgb*cool,color.rgb*warm,smoothstep(-.053,.846,sunLeaf));
    leaf*=.984+.363*brush+.064*cloud;
-   vec3 tip=pinkLeaf?vec3(.092,.052,.059):vec3(.111,.112,.009);
+   vec3 tip=russetLeaf?vec3(.092,.055,.022):vec3(.111,.112,.009);
    c=light(leaf*(.924+.076*occlusion)+tip*sunLeaf);
   }
   gl_FragColor=vec4(atmosphere(c,W),1.);
@@ -727,18 +929,24 @@ function meadow(){
  let g=new T.PlaneGeometry(94,94,192,192).rotateX(-PI/2),p=g.attributes.position,A=[]
  for(let i=0;i<p.count;i++){let x=p.getX(i),z=p.getZ(i);p.setY(i,H(x,z));A.push(dist(x,z))}
  g.computeVertexNormals();attr(g,'path',A,1)
- draw(g,`attribute float path;varying vec3 W;varying float d,L;void main(){W=position;d=path;L=.86+.42*normal.x+.14*normal.y;gl_Position=projectionMatrix*viewMatrix*vec4(W,1.);}`,`
+ draw(g,`attribute float path;varying vec3 W;varying float d,L;void main(){W=position;d=path;L=.86+.38*normal.x*daylightKey.x+.14*normal.y-.23*normal.z*(dawn+dusk);gl_Position=projectionMatrix*viewMatrix*vec4(W,1.);}`,`
  varying vec3 W;varying float d,L;void main(){
  vec2 p=W.xz;
  float n=noise(p*.46)*.6+noise(p*1.6)*.26+noise(p*6.)*.14;
- vec3 grass=mix(vec3(.242,.61,.376),vec3(.79,.914,.425),smoothstep(.17,.86,n));
+ vec3 grass=mix(vec3(.169,.591,.363),vec3(.693,.905,.362),smoothstep(.17,.86,n));
+ if(region==5.){
+  vec2 grove=(p-vec2(-8.,4.))*vec2(.17,.193);
+  float cover=1.-smoothstep(.28,1.23,length(grove)+.22*n);
+  grass=mix(grass,mix(vec3(.072,.377,.367),vec3(.263,.679,.379),n),cover);
+  grass=mix(grass,vec3(.124,.363,.392),.34*smoothstep(7.,12.,p.y)*smoothstep(2.,8.,abs(p.x)));
+ }
  vec3 dirt=mix(vec3(.72,.557,.386),vec3(.979,.848,.689),n);
  vec3 c=mix(dirt,grass,smoothstep(.48,1.13,d+n*.59-.26));c*=mix(1.,L,.62)*(.953+.071*noise(p*21.)+.021*noise(p*57.));
  // In raking light the grasses run as little brushy bands beside the path.
  float swatch=noise(p*vec2(1.15,3.56)+vec2(n*.29,0.))-.5;
  c+=vec3(.081,.066,.051)*swatch*smoothstep(.61,1.87,d);
  if(region!=5.){
- vec3 field=region==8.?vec3(.681,.848,.421):region==7.?vec3(.514,.721,.395):vec3(.52,.74,.409);
+ vec3 field=region==8.?vec3(.568,.825,.347):region==7.?vec3(.419,.674,.353):vec3(.412,.721,.338);
  vec3 earth=region==8.?vec3(.97,.836,.625):vec3(.887,.746,.552);
  float close=1.-smoothstep(.018,.083,max(length(dFdx(p)),length(dFdy(p))));
  float patchwork=noise(p*7.)-.5;
@@ -871,14 +1079,17 @@ function gardens(){
  for(let i=0;i<(place===5?55200:13800);i++){
  let x=r(-21,21),z=r(-20,20),d=dist(x,z)
  if(d<r(.65,1.18))continue
- let y=H(x,z)-.032,s=r(.07,.33)*(atMeadow?.68:.61),c=mix(atMeadow?0x6fc464:0x4baf43,atMeadow?0xd4ed7f:0xc8e752,r(.1,.83)+.2*sin(x*1.3+z))
+ let y=H(x,z)-.032,s=r(.07,.33)*(atMeadow?.68:.61),c=mix(atMeadow?0x39974d:0x4baf43,atMeadow?0xbfe344:0xc8e752,r(.1,.83)+.2*sin(x*1.3+z))
  blade(x,y,z,r(-.16,.16),s,r(-.13,.13),r(.011,.046),c,s*.2)
  }
  let species=[[rose,0],[cream,1],[gold,4],[white,1],[lilac,2],[0xff9eb8,2],[blue,3],[coral,0],[0xffbe4b,3],[0xffdae3,0],[0xa473ff,3],[0xff5185,2]]
- if(atMeadow)species=[[0xff86a9,0],[cream,1],[0xffce58,4],[white,1],[0xb7b5ec,2],[0xffabb6,2],[0x98cbff,3],[0xffa583,0],[0xffde7d,3],[0xffdee8,0]]
- if(place===7)species=[[0xf4d679,1],[cream,1],[0xf5a371,4]]
- if(place===8)species=[[cream,1],[0xffca48,1],[0xff8f80,1]]
- if(place===4)species=[[0x7fffd5,1],[0x77caff,1]]
+ // Small, legible ribbons of chicory blue, buttercup and chalk. The cool
+ // mass in shade is a foil for the cottage, not a second red focal point.
+ if(atMeadow)species=[[0x649fef,3],[cream,1],[0xffc52e,4],[white,1],[0x7eccee,2],[0x86cbea,2],[0xabdaff,3],[0xf8803a,0],[0xffdb5d,3],[0xd2f3fd,0]]
+ if(place===7)species=[[0xffc427,1],[cream,1],[0xafd961,4]]
+ if(place===8)species=[[cream,1],[0xffbf25,1],[0x86c2e5,1]]
+ if(place===4)species=[[0x96de97,1],[0xd9f4ce,1],[0x98ddbe,3]]
+ if(place===6)species=[[0xffebae,4],[cream,1],[0xbfdc70,1],[0x83cfee,2]]
  for(let i=0;i<(place===5?2170:place===7?105:place===8?241:place===4?80:460);i++){
  let X=r(-26,28),Z=r(-27,24),base=pick(species),s=r(.62,1.3)
  // Clusters of co-flowering plants in place of a uniform confetti carpet.
@@ -886,7 +1097,12 @@ function gardens(){
   let band=sin(X*.84+Z*.56)+.66*cos(X*.59-Z*.97)+.53*cos(X*1.13+Z*.65)
   if(band<-.681&&r()<.85)continue
   if(hypot(X+1.48,Z-4.45)<1.19||hypot(X-3.05,Z-7.25)<1.46)continue
-  s*=.86+.111*sm(band)
+  let bank=sin(.35*X+.59*Z)+.41*cos(.67*X-.27*Z)
+  if(bank<-.54)base=species[floor(abs(X*2+Z*2.9))%2?0:6]
+  else if(bank>.73)base=species[X<0?2:8]
+  else if(abs(bank)<.51)base=species[Z>4?1:9]
+  s*=(.69+.146*sm(band))*(Z>3?.99:.81)
+  if(Z<4&&Z>-6&&X>-.7&&X<6.4)s*=.65
  }
  for(let j=0;j<13;j++){
  let x=X+r(-1,1)*r(),z=Z+r(-1,1)*r(),d=dist(x,z)
@@ -894,13 +1110,15 @@ function gardens(){
  let [color,k]=r()<(atMeadow?.93:.8)?base:pick(species)
  let close=hypot(x,z-2)<17,front=z>6&&z<12&&abs(x)<6
  let y=H(x,z),h=r(.25,.68)*s*(front?1.18:1),a=r(0,tau),dx=.19*cos(a),dz=.19*sin(a),w=r(.072,.157)*s*(front?1.22:1)
+ // Shorter companions below the two broad cups; leave the petals clear.
+ if(atMeadow&&x< -2.2&&x> -4.31&&z>7.046&&z<9.23){h*=.31;w*=.52}
  let c=col(color,r(.93,atMeadow?1.11:1.21))
  if(!close){farFlowers.push([x,y+h*.67,z,w*1.25,...c,k,a]);continue}
  flowers.push([x+dx,y+h,z+dz,w,...c,k,a,r(-.9,.9),r(-.26,1.25)])
- blade(x,y-.015,z,dx,h+.022,dz,.023,atMeadow?0x79b65e:0x779c38,w*.25)
+ blade(x,y-.015,z,dx,h+.022,dz,.023,atMeadow?0x59a353:0x779c38,w*.25)
  for(let l=0;l<3;l++){
  let u=r(.13,.48),b=a+2.3*l
- blade(x+dx*u,y+h*u,z+dz*u,.2*cos(b),r(.09,.28),.2*sin(b),r(.03,.084),pick(atMeadow?[0x88ce57,0xb4d667,0x65bd69]:[0x8bcc40,0xb1d933,0x70b735]))
+ blade(x+dx*u,y+h*u,z+dz*u,.2*cos(b),r(.09,.28),.2*sin(b),r(.03,.084),pick(atMeadow?[0x52b453,0x94bf3e,0x4da965]:[0x8bcc40,0xb1d933,0x70b735]))
  }
  }}
  for(let [A,B] of parts.values()){let g=new T.BufferGeometry();attr(g,'position',A,3);attr(g,'base',B,4)
@@ -987,7 +1205,7 @@ function wilderness(){
 }
 const bark=0x603342,wood=0xa75932,trim=0x692f2b,ivory=0xffdf9f,brass=0xffbd47
 function trees(){
- const bark=0x8e5d59
+ const bark=0x514039
  for(let i=0;i<46;i++){
  let a=r(0,tau),R=r(13,24),x=R*cos(a),z=R*sin(a),y=H(x,z),h=r(2.5,6)
  if(z<0&&x>-12&&x<12||abs(x)<4)continue
@@ -1004,14 +1222,19 @@ function trees(){
  }
  for(let i=0;i<16;i++){
  let a=i*2.4,j=r(2.1,5),x=.8*j*cos(a),z=.8*j*sin(a),y=9.1-j*.56+r(-.4,.75)
- let b=curve([V(-.24,r(2,4),.1),V(x*.33,y-.97,z*.44),V(x*.75,y-.68,z*.75),V(x,y+.42,z)],.33,.04,0x8f5358)
+ let b=curve([V(-.24,r(2,4),.1),V(x*.33,y-.97,z*.44),V(x*.75,y-.68,z*.75),V(x,y+.42,z)],.33,.04,0x594431)
  for(let l=0;l<4;l++){
  let t=l*.18+.44,p=b.getPoint(t),q=p.clone().add(v(r(-1.3,1.3),r(.32,1.58),r(-1.5,1.5)))
  pole(p,q,.105,.025,bark)
- puff(q.x,q.y,q.z,r(.91,1.56),r(.64,1.24),1.46,pick([0xffa2be,0xffbccc,0xff9ec3,0xffdae1,0xf598b3]),.86)
+ let w=r(.91,1.56),h=r(.64,1.24)
+ let pigment=pick([0x176f52,0x317e41,0x246645,0x518e31,0x146258])
+ // Deep leaves at the threshold; backlit upper edges look into sunlight.
+ const tint=mix(pigment,0x103955,clamp((7.75-q.y)*.205+(q.z-3.2)*.078,.09,.76))
+ puff(q.x,q.y,q.z,w,h,1.46,tint,.86)
+ geom(orchardLobe,q,v(w*.918,h,1.387),(_,n)=>mix(tint,n.y<.18?0x163f5e:0x609b25,abs(n.y)*.31),[.12,a,.19])
  if(l==3)for(let m=0;m<9;m++){
  let w=r(-.7,.7),u=r(-.52,.52),L=r(.5,2.25)
- for(let t=0;t<L;t+=.17)spray(q.x+w+.16*sin(t*2),q.y-t,q.z+u,.2*(1-t/L)+.075,col(0xff98bc,r(.78,1.3)))
+ for(let t=0;t<L;t+=.17)spray(q.x+w+.16*sin(t*2),q.y-t,q.z+u,.2*(1-t/L)+.075,col(m%3===1?0x246554:0x2c813a,r(.78,1.26)))
  }
  }
  }
@@ -1061,9 +1284,9 @@ function lamp(x,y,z,s=1){
    let a=tau*j/5+.44
    let hub=(rad,h)=>v(x+s*rad*cos(a),y+h*s,z+s*rad*sin(a))
    curve([hub(.096,-.231),hub(.195,-.121),hub(.211,.013),hub(.164,.16)],.011*s,.007*s,0xe2a36c,7,5)
-   geom(ball,hub(.141,.191),v(.105*s,.053*s,.154*s),j%2===0?0xea7566:0xfa9577,[.386,PI/2-a,0,'YXZ'],9)
+   geom(ball,hub(.141,.191),v(.105*s,.053*s,.154*s),j%2===0?0xdf6925:0xf39b20,[.386,PI/2-a,0,'YXZ'],9)
   }
-  f(.223,.195,.078,0xf77a66,9);wrap(.244,.343,.146,.054,0x75ac6b)
+  f(.223,.195,.078,0xd77b20,9);wrap(.244,.343,.146,.054,0x75ac6b)
   wrap(.334,.376,.056,.048,brass,5);wrap(-.26,-.218,.082,.137,0xf7b556,5)
   f(-.278,.092,.052,0xc86a56);f(-.364,.044,.062,brass,5)
   lamps.push([x,y,z,s])
@@ -1078,16 +1301,16 @@ function lamp(x,y,z,s=1){
  lamps.push([x,y,z,s])
 }
 function cottage(){
- const Y=2.03,trim=0xb36b53,wood=0xe59968,ivory=0xfff0c9
- const tiles=[0xe4544a,0xea6452,0xed7460,0xea5e4c,0xf68165]
+ const Y=2.03,trim=0x76432c,wood=0xc57a32,ivory=0xffeeb5
+ const tiles=[0xc04119,0xdf521b,0xd35b13,0xd4490b,0xe76817]
  function window(x,y,z,s,door=false){
  let h=door?1.58:.78
  function round(w,d,c,t=0){
  box(x,y+h*s*.5,z+d,h*.0+2*w*s,h*s,.08,c,null,t)
  pole(v(x,y+h*s,z+d-.041),v(x,y+h*s,z+d+.041),w*s,w*s,c,24,t)
  }
- round(.61,.0,trim);round(.51,.05,ivory);round(.45,.10,door?0x75dace:0x8cdbef,4)
- if(door)for(let i=-3;i<4;i++)box(x+i*.117*s,y+.77*s,z+.15,.105*s,1.54*s,.056,i%2?0x429b99:0x51b1ab,null,3)
+ round(.61,.0,trim);round(.51,.05,ivory);round(.45,.10,door?0x38858e:0x49b8c0,4)
+ if(door)for(let i=-3;i<4;i++)box(x+i*.117*s,y+.77*s,z+.15,.105*s,1.54*s,.056,i%2?0x1d6d69:0x248476,null,3)
  box(x,y+h*s,z+.16,1*s,.064*s,.05,ivory)
  box(x,y+(h+.43)*s*.5,z+.16,.063*s,(h+.46)*s,.05,ivory)
  if(door){
@@ -1101,7 +1324,7 @@ function cottage(){
  else{
  box(x,y+.42*s,z+.18,.92*s,.05,.07,wood)
  box(x,y-.05,z+.14,1.32*s,.15,.38,wood)
- for(let j=0;j<22;j++)spray(x+r(-.53,.53)*s,y+r(-.24,.26),z+.3,r(.08,.2),j<14?0x679934:pick([rose,gold,white]),j<14?5:2)
+ for(let j=0;j<22;j++)spray(x+r(-.53,.53)*s,y+r(-.24,.26),z+.3,r(.08,.2),j<14?0x679934:pick([0xf88625,gold,white]),j<14?5:2)
  }
  }
  // The gables wear two bending, scalloped layers over a plaster shell.
@@ -1109,9 +1332,9 @@ function cottage(){
  function wing(x,z,w,d,h,peak){
   const y=Y+h,front=z+d*.5,back=z-d*.5,span=w*.5+.66
   const ridge=t=>y+peak+.22-(peak+.66)*(t+.123*sin(PI*t))+.177*t**8
-  const plaster=0xffefcf
+  const plaster=0xffdf95
   box(x,Y+h*.5-.1,z,w,h+.2,d,plaster,null,9)
-  box(x,Y+.13,z,w+.114,.28,d+.11,0xdfb59a)
+  box(x,Y+.13,z,w+.114,.28,d+.11,0xad8449)
   box(x,Y+.29,z,w+.168,.089,d+.131,0xffdeaa)
   const sh=new T.Shape(),end=w*.5/span
   sh.moveTo(-w/2,-.02)
@@ -1119,14 +1342,14 @@ function cottage(){
   sh.lineTo(w/2,-.02);sh.closePath()
   geom(new T.ExtrudeGeometry(sh,{depth:d,bevelEnabled:false}),v(x,y,back),unit,plaster,null,9)
   for(let side of [-1,1]){
-   for(let j=0;j<3;j++)box(x+side*w*.5,Y+.486+j*.195,front-.069,.29+.103*(j%2),.152,.191,0xf5cdac)
+   for(let j=0;j<3;j++)box(x+side*w*.5,Y+.486+j*.195,front-.069,.29+.103*(j%2),.152,.191,0xe89c4c)
    // Broad flat field under the shingled canopy.
    const base=new T.PlaneGeometry(1,1,26,1),bp=base.attributes.position
    for(let n=0;n<bp.count;n++){
     const u=.5+bp.getX(n)
     bp.setXYZ(n,x+side*u*span,ridge(u),z+bp.getY(n)*(d+.96))
    }
-   base.computeVertexNormals();geom(base,v(),unit,0xcc6551)
+   base.computeVertexNormals();geom(base,v(),unit,0x8f4015)
    const rows=9,cols=Math.ceil((d+.9)/.55),width=(d+.9)/cols
    for(let j=0;j<rows;j++)for(let k=0;k<cols;k++){
     // Each tile is individually cupped and eased towards its lower lip.
@@ -1142,7 +1365,7 @@ function cottage(){
     g.computeVertexNormals()
     geom(g,v(),unit,(_,n,k)=>mix(paint,0xffb175,.066+.116*(1-floor(k/6)/3)+.076*sin((k%6)*PI/5)),null,9)
    }
-   for(const [z0,rad,offset,c] of [[front+.482,.174,-.011,0xd95f4c],[front+.563,.115,.011,0xfc8964],[front+.586,.057,-.082,0xffe8b0],[back-.484,.151,.017,0xe7775d]]){
+   for(const [z0,rad,offset,c] of [[front+.482,.174,-.011,0xc24216],[front+.563,.115,.011,0xed771e],[front+.586,.057,-.082,0xffe8b0],[back-.484,.151,.017,0xe7775d]]){
     let points=[]
     for(let j=0;j<=17;j++){
      const t=j/17
@@ -1151,10 +1374,10 @@ function cottage(){
     curve(points,rad,rad,c,30,10)
    }
    const corner=x+side*span
-   pole(v(corner,ridge(1),back-.45),v(corner,ridge(1),front+.44),.147,.154,0xd36550,14)
+   pole(v(corner,ridge(1),back-.45),v(corner,ridge(1),front+.44),.147,.154,0x873417,14)
    orb(corner,ridge(1),front+.49,.17,.159,.175,0xffad73)
   }
-  pole(v(x,y+peak+.31,front+.598),v(x,y+peak+.31,back-.54),.195,.195,0xf3765a,18)
+  pole(v(x,y+peak+.31,front+.598),v(x,y+peak+.31,back-.54),.195,.195,0xbe4015,18)
   orb(x,y+peak+.31,front+.65,.151,.15,.115,0xffcf67)
  }
  shade(6,-10,7,5,.93);shade(3,-9,5,4,.72)
@@ -1166,7 +1389,7 @@ function cottage(){
  const x=6.75,y=Y+3.961,z=-8.18,s=.92
  box(x,y-.078,z+.174,1.49,.163,.341,wood,null,3)
  box(x,y-.016,z+.341,1.525,.053,.058,0xe7aa62)
- for(let j=0;j<22;j++)spray(x+r(-.596,.596)*s,y+r(-.26,.171),z+.352,r(.075,.157),j<14?0x679934:pick([rose,gold,white]),j<14?5:2)
+ for(let j=0;j<22;j++)spray(x+r(-.596,.596)*s,y+r(-.26,.171),z+.352,r(.075,.157),j<14?0x679934:pick([0xf88625,gold,white]),j<14?5:2)
  }
  window(9.45,Y+1.02,-9.185,1.23)
  for(let j=0;j<3;j++)box(6.75,Y+.19-.1*j,-7.93+j*.31,2.36+j*.25,.21,.54,0xbe8d68)
@@ -1175,8 +1398,8 @@ function cottage(){
  // scallop, a wide peach rim, twelve strawberry-red lobes and a leaf crown.
  let x=4.53,z=-10.68
  let tower=(a,b,c,d,e,n=32,t=0)=>pole(v(x,Y+a,z),v(x,Y+b,z),c,d,e,n,t)
- tower(-.18,5.85,1.4,1.22,0xffedbf,40,9)
- for(let y of [.38,3.03,5.68])tower(y,y+.185,1.433-y*.023,1.449-y*.023,0xeaa674)
+ tower(-.18,5.85,1.4,1.22,0xffe1a6,40,9)
+ for(let y of [.38,3.03,5.68])tower(y,y+.185,1.433-y*.023,1.449-y*.023,0xb46e32)
  for(let j=0;j<8;j++){
   let a=tau*j/8
   for(let y of [1.64,4.26]){
@@ -1187,14 +1410,14 @@ function cottage(){
     box(q.x,q.y,q.z,w,h,.114,c,[0,a,0],t)
     pole(V(0,h*.5-.12,d-.058),V(0,h*.5-.12,d+.059),w*.5,w*.5,c,16,t)
    }
-   pane(.764,1.09,rad,0xd77e58);pane(.659,.996,rad+.043,0xfff5ce);pane(.524,.895,rad+.101,0x78d3e9,4)
+   pane(.764,1.09,rad,0xd77e58);pane(.659,.996,rad+.043,0xfff5ce);pane(.524,.895,rad+.101,0x559ba4,4)
    beam(V(0,-.571,rad+.172),V(0,.561,rad+.172),.041,.036,0xfff4d3)
    beam(V(-.264,.088,rad+.172),V(.264,.088,rad+.172),.041,.035,0xfff4d3)
    beam(V(-.428,-.675,rad+.068),V(.428,-.675,rad+.068),.162,.171,0xffd19d)
   }
  }
  tower(5.76,6.042,1.39,1.885,0xfaa977)
- tower(6.028,6.17,1.84,1.738,0xe3775f)
+ tower(6.028,6.17,1.84,1.738,0xc25525)
  const lobes=12
  const skin=(t,a,o=0)=>{
   let seam=.5+.5*cos(a*lobes),r=1.789*sqrt(max(0,1-t**1.68))+.069+.09*seam*(1-t)+o
@@ -1209,7 +1432,7 @@ function cottage(){
   g.computeVertexNormals()
   geom(g,v(),unit,(_,n,k)=>{
    let s=sin((k%9)*PI/8),t=1-floor(k/9)/16
-   return mix(j%2?0xea5b58:0xe75c4e,0xffac74,.55*s*(.63+t*.37)+.143*t)
+   return mix(j%2?0xc24110:0xd64504,0xff9619,.55*s*(.63+t*.37)+.143*t)
   },null,9)
   let trim=[]
   for(let k=-5;k<=5;k++)trim.push(skin(0,(j+k/10)*tau/lobes,.009))
@@ -1251,11 +1474,11 @@ function arch(){
  let A=[];for(let i=-24;i<=24;i++){
  let a=i*.376+j*tau/5;A.push(pt(i/24,.227*sin(a),.243*cos(a)))
  }
- curve(A,.191,.182,[0x4fb779,0x5eb976,0x279873,0x78c958,0x3dab72][j],112,12)
+ curve(A,.191,.182,[0x397d42,0x58a52c,0x156743,0x82b433,0x297636][j],112,12)
  }
  for(let i=0;i<63;i++){
  let p=pt(r(-1,1),r(-.33,.45),r(-.27,.32))
- puff(p.x,p.y,p.z,.311,.292,.288,pick([0x79cb59,0x4ab685,0x8ac959]),.244)
+ puff(p.x,p.y,p.z,.311,.292,.288,pick([0x70b527,0x279042,0x93bd2f]),.244)
  }
  for(let i=0;i<68;i++){
  let p=pt(r(-1,1),r(-.319,.343),r(.342,.492))
@@ -1279,11 +1502,12 @@ function features(){
  let prev
  for(let i=0;i<n;i++){
  let X=x+w*i,Z=z+d*i,p=v(X,H(X,Z)-.21,Z),q=p.clone();q.y+=i==0?1.5:r(1.39,1.64);q.x+=i==0?0:r(-.11,.11)
- pole(p,q,.13,.112,0xe7a776,10,3)
- pole(q,q.clone().add(v(0,.09,0)),.153,.143,0xffe2af,8)
- pole(q.clone().add(v(0,.09,0)),q.clone().add(v(0,.181,0)),.138,.056,0xca765c,8)
- // Deep-rose carved finial, with ivory rim and two gold collar rings.
- for(let [S,color,Z] of [[.155,0xffefc2,-.042],[.115,0xf47781,.012]]){
+ pole(p,q,.13,.112,0xb36d2d,10,3)
+ pole(q,q.clone().add(v(0,.09,0)),.153,.143,0xffbd59,8)
+ pole(q.clone().add(v(0,.09,0)),q.clone().add(v(0,.181,0)),.138,.056,0x76432b,8)
+ // A pair of carmine heart finials marks the bend. Other stakes are
+ // deliberately left as cut pegs; repeat the rhythm of rails, not jewelry.
+ if(x===2.1&&(i===1||i===3))for(let [S,color,Z] of [[.193,0x803e21,-.042],[.153,0xf04720,.028]]){
   const sh=new T.Shape()
   sh.moveTo(0,-.94);sh.bezierCurveTo(-2.09,.57,-.55,1.31,0,.57)
   sh.bezierCurveTo(.55,1.31,2.09,.57,0,-.94)
@@ -1292,8 +1516,8 @@ function features(){
  for(let a of [-.037,-.16])pole(q.clone().add(v(0,a,0)),q.clone().add(v(0,a+.036,0)),.12,.12,brass,8,5)
  shade(X,Z,.47,.49,.72);shade(X-.49,Z+.35,1.12,.19,.68,-.64);for(let l of [.34,.71])shade(X+w*.5-l,Z+d*.5+l*.66,1,.11,.42,Math.atan(d/w))
  if(prev)for(let y of [.55,1.13]){
- beam(prev.clone().add(v(0,y,0)),p.clone().add(v(0,y,0)),.158,.101,0xffd49b)
- beam(prev.clone().add(v(0,y+.048,.057)),p.clone().add(v(0,y+.048,.057)),.035,.021,0xfff3d3)
+ beam(prev.clone().add(v(0,y,0)),p.clone().add(v(0,y,0)),.158,.101,0xc8813a)
+ beam(prev.clone().add(v(0,y+.048,.057)),p.clone().add(v(0,y+.048,.057)),.035,.021,0xf4bb68)
  for(let f of [.08,.92]){let n=prev.clone().lerp(p,f);geom(pebble,v(n.x,n.y+y,n.z+.06),v(.037,.037,.024),0x7d4229)}}
  prev=p
  }
@@ -1319,13 +1543,13 @@ function features(){
 }
 function details(){
  let restore=seed
- const trim=0xab6951,bark=0x8f5b5a,wood=0xdb9d6e
+ const trim=0xab6951,bark=0x553731,wood=0xb77e35
  function vine(path){
  let c=curve(path,.056,.02,0x3e752e)
  for(let j=0;j<72;j++){
  let p=c.getPoint(j/72),x=p.x+r(-.13,.13),y=p.y+r(-.13,.13)
  spray(x,y,p.z,.158,pick([0x87cd59,0x58af67,0x57bb6c]))
- if(j%6==0)spray(x,y,p.z+.105,r(.056,.134),pick([0xffb17b,cream,rose]),0)
+ if(j%6==0)spray(x,y,p.z+.105,r(.056,.134),pick([0xf0aa28,cream,gold]),0)
  }}
  vine([[5.08,2,-7.91],[5.1,3.6,-7.9],[5.32,5.2,-7.95],[6.12,5.65,-7.89],[7.34,5.63,-7.86],[8.14,5.25,-7.89],[8.37,3.82,-7.9]])
  vine([[8.4,2,-7.94],[8.36,3,-7.88],[8.41,4,-7.86],[8.21,5.2,-7.86]])
@@ -1336,7 +1560,7 @@ function details(){
  for(let x of [5.54,7.95]){
  pole(v(x,4.36,-7.925),v(x,4.74,-7.925),.023,.023,trim)
  }
- // hanging cherry bough and chimes
+ // hanging bough and chimes
  let root=curve([[-8,3.51,4.19],[-6.9,4.46,4.34],[-5.78,4.64,4.1],[-4.46,5.5,4.27]],.19,.064,bark)
  for(let i of [.41,.57,.73]){
  let p=root.getPoint(i),q=p.clone();q.y-=i==.57?1.51:.97
@@ -1359,7 +1583,7 @@ function motes(n,mode){
  vec3 p=position;float a=args.x,s=args.y;
  float t=time;
  float k=.62+.38*sin(t*1.84+a*17.);
- ${mode==1?`p.y=mod(p.y+t*.113,7.);p.x+=cos(t*.4+a)*1.2;p.z+=sin(t*.5+a);s*=.165;`:mode==2?`p.y=mod(p.y-time*(.36+args.z*.27),9.);p.x+=sin(t*.62+a)*.72+p.y*.53;p.z+=cos(t*.46+args.z*32.);s*=.097;`:`s*=(region==5.?2.1:1.14)+night*1.3;p+=normalize(cameraPosition-p)*.23;`}
+ ${mode==1?`p.y=mod(p.y+t*.113,7.);p.x+=cos(t*.4+a)*1.2;p.z+=sin(t*.5+a);s*=.165;`:mode==2?`p.y=mod(p.y-time*(.36+args.z*.27),9.);p.x+=sin(t*.62+a)*.72+p.y*.53;p.z+=cos(t*.46+args.z*32.);s*=.097;`:`s*=(region==5.?1.13:.65)+lampPhase*1.58;p+=normalize(cameraPosition-p)*.23;`}
  vec4 mv=viewMatrix*vec4(p,1.);
  gl_PointSize=clamp(scale*s/max(.15,-mv.z),1.,420.);
  gl_Position=projectionMatrix*mv;
@@ -1367,13 +1591,13 @@ function motes(n,mode){
  }`,fragmentShader:gl+`
  varying vec3 val;void main(){
  vec2 p=2.*gl_PointCoord-1.;float d=length(p);
- ${mode==0?`gl_FragColor=vec4(1.,.59,.137,exp(-4.3*d)*(.66+night*.48)*(1.-smoothstep(.8,1.,d)));`:mode==1?`
+ ${mode==0?`gl_FragColor=vec4(1.,.59,.137,exp(-4.3*d)*(.08+lampPhase*.86)*(1.-smoothstep(.8,1.,d)));`:mode==1?`
  float sparkle=pow(max(0.,1.-abs(p.x*p.y)*38.),4.)*pow(max(0.,1.-d),2.);
- gl_FragColor=vec4(1.,.86,.36,(sparkle+exp(-4.3*d)*.8+1.-smoothstep(.0,.24,d))*val.x);
+ gl_FragColor=vec4(mix(vec3(1.,.86,.36),vec3(.39,.886,1.),dawn),(sparkle+exp(-4.3*d)*.8+1.-smoothstep(.0,.24,d))*val.x*(region==5.?.49+.35*night+.23*dusk:1.));
  `:`
  float t=val.z;p=mat2(cos(t),sin(t),-sin(t),cos(t))*p;p.x*=1.27+abs(val.y)*2.65;
  if(length(p)>.93)discard;
- gl_FragColor=vec4(light(mix(vec3(1.,.51,.69),vec3(1.,.98,.95),.64+.36*p.y)),.94);
+ gl_FragColor=vec4(light(mix(vec3(.63,.821,.369),vec3(1.,.937,.631),.64+.36*p.y)),.94);
  `}
  }`}))
  cloud.userData.airPoints=mode?n:0;cloud.material.uniforms.scale=pointScale;cloud.frustumCulled=false;cloud.renderOrder=5;scene.add(cloud)
@@ -1400,7 +1624,7 @@ function butterfly(x,y,z,s,c){
 // stream for landscape, camera points and scene transitions must stay stable.
 function meadowAtelier(){
  const keep=seed;seed=0x514d38
- const amber=0xffcc64,cream=0xfff3da,umber=0xb9714c,leaf=0x59af62
+ const amber=0xffcc64,cream=0xfff3da,umber=0x704023,leaf=0x368c33
  const disk=(x,y,z,s,b,c,t=0)=>pole(v(x,y,z),v(x,y,z+b),s,s,c,32,t)
  const loop=(x,y,z,S,w,c,t=0,f=1)=>geom(new T.TorusGeometry(S,w,5,28),v(x,y,z),v(1,f,1),c,null,t)
  const bead=(x,y,z,s,c=amber,t=5)=>geom(pebble,v(x,y,z),v(s,s,s),c,null,t)
@@ -1443,28 +1667,28 @@ function meadowAtelier(){
  // The circular upper window is a layered stained-glass rosette. The
  // projecting sill and curled eaves stay readable from the lowest path.
  const X=6.75,Y=2.03,CY=6.81
- for(let [rad,z,d,h,t] of [[.815,-8.204,.104,umber,0],[.736,-8.10,.061,0xe9a56a,0],[.651,-8.04,.041,0xb86654,0],[.58,-7.998,.026,0x65d5df,4]])disk(X,CY,z,rad,d,h,t)
+ for(let [rad,z,d,h,t] of [[.815,-8.204,.104,umber,0],[.736,-8.10,.061,0xe9a56a,0],[.651,-8.04,.041,0xb86654,0],[.58,-7.998,.026,0x279a9c,4]])disk(X,CY,z,rad,d,h,t)
  loop(X,CY,-8.016,.697,.036,0xffda77,5)
  loop(X,CY,-7.967,.576,.037,cream)
  for(let j=0;j<8;j++){
   let a=j*PI/4,b=a+PI/8
   let A=v(X+sin(a)*.052,CY+cos(a)*.052,-7.914),B=v(X+sin(a)*.555,CY+cos(a)*.555,-7.914)
-  beam(A,B,j%2?.031:.068,.074,0xd28b72)
-  geom(pet,v(X,CY,-7.958),v(.29,.52,.095),j%2?0xffc480:0xffeef1,[0,0,-b],4)
+  beam(A,B,j%2?.031:.068,.074,0xa25b1c)
+  geom(pet,v(X,CY,-7.958),v(.29,.52,.095),j%2?0xd07423:0xb6dc85,[0,0,-b],4)
   bead(X+sin(b)*.694,CY+cos(b)*.694,-7.963,.035,cream)
  }
  disk(X,CY,-7.917,.167,.049,0xbe7650);loop(X,CY,-7.857,.154,.022,amber,5)
  bloom(v(X,CY,-7.846),.156,0xffdd73,.55,0,0,6)
  for(let j of [-1,1]){
   const U=(a,b,z=-7.69)=>v(X+j*a,b,z)
-  scroll([U(2.236,5.715),U(2.52,5.55),U(2.635,5.694),U(2.55,5.817),U(2.418,5.786),U(2.42,5.688)],.106,.027,0xde745b)
+  scroll([U(2.236,5.715),U(2.52,5.55),U(2.635,5.694),U(2.55,5.817),U(2.418,5.786),U(2.42,5.688)],.106,.027,0xb86329)
   scroll([U(2.223,5.721,-7.564),U(2.512,5.55,-7.566),U(2.591,5.706,-7.566),U(2.5,5.788,-7.566),U(2.43,5.716,-7.566)],.034,.017,cream)
   scroll([U(.144,8.503),U(.432,7.86),U(.604,7.617),U(.74,7.7),U(.62,7.765)],.051,.028,0xeebc65)
 
   // Inlaid wood pilasters and the little entrance fanlight.
   const px=X+1.51*j
-  box(px,3.729,-8.068,.255,3.164,.214,0xf4c69f,null,3)
-  box(px,3.74,-7.94,.056,2.72,.033,0xffdea5)
+  box(px,3.729,-8.068,.255,3.164,.214,0x955329,null,3)
+  box(px,3.74,-7.94,.056,2.72,.033,0xde9741)
   for(let [h,c,w] of [[2.29,0xc9846a,.421],[2.467,0xf3b97e,.383],[5.06,0xffc076,.315],[5.217,0xca7858,.364]])box(px,h,-8.072,w,.143,.361,c)
   for(let h of [2.65,3.18,4.76])bead(px,h,-7.901,.041)
   scroll([U(.85,2.398,-8.009),U(.86,4.224,-8.009),U(.645,4.691,-8.009),U(.238,4.936,-8.009)],.065,.044,0xdfac68)
@@ -1477,7 +1701,7 @@ function meadowAtelier(){
   // Rounded shutters either side of the rose window.
   for(let k=0;k<6;k++){
    let h=6.487+.108*k
-   box(X+j*.857,h,-8.113,.265,.101,.071,k%2?0x62c0ae:0x54aba7,[.17,0,0])
+   box(X+j*.857,h,-8.113,.265,.101,.071,k%2?0x55a968:0x27755e,[.17,0,0])
   }
   for(let k of [.752,.95])box(X+j*k,6.751,-8.049,.055,.715,.078,0xd8996d)
  }
@@ -1494,7 +1718,7 @@ function meadowAtelier(){
  }
  // Recessed panels mask the illuminated fan above the boarded door.
  for(let j of [-1,1]){
-  box(X+j*.569,Y+1.181,-8.016,.126,1.848,.082,0x338783,null,3)
+  box(X+j*.569,Y+1.181,-8.016,.126,1.848,.082,0x134c49,null,3)
   box(X+j*.846,Y+.483,-8.036,.182,.291,.183,0x9b5a43,null,3)
   box(X+j*.846,Y+.641,-8.026,.216,.058,.191,0xeabd72)
  }
@@ -1517,7 +1741,7 @@ function meadowAtelier(){
    for(let k=0;k<5;k++){
     let a=k*2.4,b=v(x+.24*sin(a),y+.85+.13*cos(2*a),z+.25*cos(a))
     pole(v(x,y+.56,z),b,.012,.009,0x4e8d42,4)
-    bloom(b,.141,[0xfc6687,0xffd052,0xffeee1][k%3],a,-.42,.57*sin(a))
+    bloom(b,.141,[0xf05722,0xffd052,0xffeee1][k%3],a,-.42,.57*sin(a))
    }
  }
  // Enameled collar and carved brackets beneath the bell roof.
@@ -1559,7 +1783,7 @@ function meadowAtelier(){
     let t=j/18,a=sign*(2.58*t-(j%2?.72:2.53))
     let p=small.getPoint(t);p.z+=.029
     putLeaf(p,r(.237,.478),a,pick([leaf,0x88b936,0x34844e]),r(-.62,.28),r(-.33,.35))
-    if(j%4===1)bloom(p.clone().add(v(0,.021,.08)),r(.108,.162),pick([gold,cream,rose]),j*1.13,-.21,sign*.24)
+    if(j%4===1)bloom(p.clone().add(v(0,.021,.08)),r(.108,.162),pick([gold,cream,0xff8228]),j*1.13,-.21,sign*.24)
    }
    // Follow the actual outer coiled root with blades and tendrils. The
    // entrance stays clear while the sides gain detail at arm’s length.
@@ -1567,7 +1791,7 @@ function meadowAtelier(){
     const u=.43+j*.276,k=u/.174,R=1.23-k*.023
     let p=A(3.5-R*cos(u),.88+R*sin(u),.142)
     putLeaf(p,.249+.071*cos(j*2.31),sign*(u*1.017+(j%2?.42:2.954)),j%2?0x5c9b3e:0x78b443,-.22,.12)
-    if(j%3===1)bloom(p.clone().add(v(0,.03,.067)),.113+.032*cos(j*1.63),j%2?0xff9b88:0xffe992,j*1.36,-.27,.22*sign)
+    if(j%3===1)bloom(p.clone().add(v(0,.03,.067)),.113+.032*cos(j*1.63),j%2?0xff9237:0xffe992,j*1.36,-.27,.22*sign)
    }
    // Pearl-like droplets carried by a low strand just beneath the arch.
    let row=[]
@@ -1584,9 +1808,70 @@ function meadowAtelier(){
     for(let j=1;j<=5;j++){
       let h=q.getPoint(j/5),s=.165*(1-j*.113)
       putLeaf(h,s,j%2?2.52:3.72,0x6eba57,.42)
-      if(j%2===1)bloom(h,s*.861,pick([rose,lilac,cream]),j*.55,.303,sign*.47)
+      if(j%2===1)bloom(h,s*.861,pick([gold,blue,cream]),j*.55,.303,sign*.47)
     }
    }
+ }
+ // Shade is the entrance to the clearing. The silhouette is drawn by
+ // individual ribbed leaves, not a pink cloud pasted over the corner.
+ function frond(p,q,w,lift,colour,turn=0){
+  const g=new T.PlaneGeometry(1,1,4,12),xyz=g.attributes.position,paints=[]
+  const axis=q.clone().sub(p),side=axis.clone().cross(v(0,0,1)).normalize()
+  side.applyAxisAngle(axis.clone().normalize(),turn)
+  const middle=[]
+  for(let j=0;j<=12;j++){
+   const t=j/12,bow=sin(PI*t),hook=.27*sin(2.4*PI*t)
+   const vein=p.clone().addScaledVector(axis,t)
+   vein.y+=lift*(bow+hook)
+   vein.z+=w*(.284*bow+.175*t)
+   vein.x+=.082*w*sin(t*tau)
+   middle.push(vein)
+   for(let k=-2;k<=2;k++){
+    const f=.5*k,s=.025+pow(max(.0001,bow),.732)*(1.09-.222*t)
+    const here=vein.clone().addScaledVector(side,f*s*w)
+    here.z+=w*s*(.09-.4*f*f);here.y+=f*f*.061*sin(2*tau*t)
+    xyz.setXYZ(j*5+k+2,here.x,here.y,here.z)
+    let c=mix(colour,0x9abc45,.029+.257*t*t)
+    paints.push(col(c,k===0?1.237:k<0?.837:1.088))
+   }
+  }
+  g.computeVertexNormals()
+  geom(g,v(),unit,(_,n,i)=>paints[i],null,6)
+  if(w>.212)curve(middle,max(.013,w*.044),.004,mix(colour,0x99c33c,.28),10,5)
+ }
+ for(let side of [-1,1]){
+  for(let [cx,cz,s] of [[4.831,7.94,1.061],[4.108,8.897,.622],[3.01,9.072,.436],[6.22,4.17,.661]]){
+   const b=v(side*cx,H(side*cx,cz)-.118,cz)
+   for(let k=0;k<10;k++){
+    let a=tau*k/10+.26,dx=sin(a)*(1.333+.45*cos(k+.3)),dz=cos(a)*1.021
+    const lift=dx*side<-.16&&cz>7?.31:.8
+    const tip=b.clone().add(v(dx,.37+lift*abs(cos(k*1.47))+.179*sin(k),dz).multiplyScalar(s))
+    frond(b,tip,s*(.183+.14*abs(cos(2.5*k))),s*(.239+.12*sin(4.2*k)),[0x105756,0x15645a,0x1d8641,0x347b28][k%4],k*.416)
+   }
+   shade(b.x,b.z,1.081*s,.813*s,.65)
+  }
+ }
+ // High, loose sprays frame the view from the path; clear the walking arc
+ // between the tree hollow and the gate.
+ const arching=scroll([[-8.019,4.732,4.192],[-6.637,6.509,5.128],[-4.766,6.278,5.728],[-3.339,5.88,5.632],[-2.424,5.642,5.398]],.434,.038,0x38322b)
+ for(let j=0;j<21;j++){
+  const k=j/21,a=j*2.4,p=arching.getPoint(k),d=1.131-.34*k
+  frond(p,p.clone().add(v(d*.815*cos(a)+.486,-d*(.52+.51*sin(a)),.51*cos(a+.52))),d*.409,.124,[0x104854,0x175733,0x216d3b,0x113f48][j%4],.391*sin(a))
+  if(j===6||j===11||j===16){
+   let l=j===6?1.322:j===11?1.16:.817,m=[]
+   for(let k=0;k<=16;k++)m.push(p.clone().add(v(.123*sin(k*.181),-l*k/16,.285*sin(k*.147))))
+   curve(m,.036,.011,0x18482a,17,6)
+   for(let t=2;t<=16;t+=2){
+    let s=t%4?1:-1,f=m[t]
+    frond(f,f.clone().add(v(.262*s,-.227,.05)),.133,.049,t%4?0x2b743b:0x4d8e2a)
+    if(t===14)bloom(f,.128,0xffc42f,t,.024)
+   }
+  }
+ }
+ for(let j of [-1,1])for(let i=0;i<4;i++){
+  const p=archPt(j*(.321+i*.082),.16,.214)
+  frond(p,p.clone().add(v(-j*(.412-i*.091),.639-.077*i,.025)),.184,.071,i%2?0x62a52a:0x468830,-j*.142)
+  if(i===2)bloom(p.clone().add(v(.03,.09,.303)),.246,0xffd849,-.139,-.02,.211,7)
  }
  // A spring tendril opens over the arch. Follow its actual curve with leaves
  // and little nectar buds: no camera-facing flowers drifting off the stems.
@@ -1612,7 +1897,59 @@ function meadowAtelier(){
    bloom(point,w,0xffd455,j*.118,-.213,.343*sin(j*.618),6)
   }
  }
- // Carry the eye from the cherry tree towards the bell roof. An overhead
+ // Gable stock and a projecting bird ledge break up the blank plaster
+ // triangle at the head of the slope. The rounded heel of each joist enters
+ // the masonry; no ornamental curls hovering in front of the frame.
+ for(let side of [-1,1]){
+  let braces=[]
+  for(let i=0;i<13;i++){
+   const u=(i/12)*.958
+   const h=9.01-3.5*(u+.123*sin(PI*u))+.177*u**8
+   braces.push(v(X+side*2.33*u,h-.175,-7.951))
+  }
+  scroll(braces,.134,.104,0x683623)
+  for(let i=0;i<6;i++){
+   let h=i/6,base=braces[2*i+1]
+   box(base.x,base.y+.01,-7.883,.171,.214,.528,0x834426,[0,0,side*(.42+.19*h)],3)
+   bead(base.x,base.y+.01,-7.614,.035,0xe89f28,5)
+  }
+  let j=X+side*.836
+  box(j,5.927,-8.103,.251,.183,.462,0x80512b,null,3)
+  beam(v(j,5.5,-8.156),v(j,5.907,-7.788),.121,.144,0x9c5e27)
+  box(j,5.652,-8.116,.133,.445,.131,0x875027,null,3)
+  for(let h of [2.384,3.836,5.394]){
+   let pillar=X+1.508*side
+   box(pillar,h,-8.092,.364,.127,.321,0x814627,null,3)
+   box(pillar,h+.102,-8.092,.339,.049,.309,0xe4a141)
+  }
+ }
+ box(X,5.89,-8.097,2.107,.119,.427,0x754123,null,3)
+ // A scalloped shadow below a broad clay cap; every flying rafter has
+ // a copper rivet, visible from the two sides of the tower.
+ for(let k=0;k<16;k++){
+  const a=k*tau/16,T=(r,h)=>v(tx+r*sin(a),h,tz+r*cos(a))
+  const low=T(1.236,7.187),high=T(1.68,7.783)
+  beam(low,high,.147,.203,0x64351c)
+  geom(pebble,T(1.744,7.721),v(.076,.069,.056),0xe2a52a,[0,a,0],5)
+  if(k%2===1){
+   const link=[]
+   for(let j=-6;j<=6;j++){
+    const b=a+j*.033
+    link.push(v(tx+1.37*sin(b),7.346+.173*(j/6)**2,tz+1.37*cos(b)))
+   }
+   scroll(link,.062,.062,0x743c21)
+  }
+ }
+ circ(tx,7.65,tz,1.519,.144,0x7d4122,3,48)
+ circ(tx,7.792,tz,1.762,.077,0x904420,3,48)
+ // A lower timber water table runs around the bell house at child height.
+ for(let side of [-1,1]){
+  let x=6.75+1.659*side
+  box(x,2.647,-8.564,.126,.118,.772,0x8b4e21,null,3)
+ }
+ box(9.701,2.642,-9.119,2.258,.106,.159,0x87491a,null,3)
+ for(let h of [2.598,5.01])circ(tx,h,tz,h>4?1.438:1.487,.064,0x734634,3,36)
+ // Carry the eye from the old tree towards the bell roof. An overhead
  // vine descends again into the far embankment so it is grounded in reverse.
  const rope=[
   [-8.17,6.55,4.31],[-6.21,6.36,4.79],[-4.39,5.97,4.98],
@@ -1620,7 +1957,7 @@ function meadowAtelier(){
   [5.51,6.83,6.24],[8.242,6.957,6.71],[9.736,5.744,6.935],
   [10.25,3.247,7.112],[10.34,H(10.34,7.178)-.12,7.178]
  ]
- const trellis=curve(rope,.106,.212,0x378f68,93,12)
+ const trellis=curve(rope,.106,.212,0x124b45,93,12)
  let companion=[]
  for(let k=0;k<=94;k++){
   const t=k/94,spin=k*.486,p=trellis.getPoint(t),q=trellis.getTangent(t)
@@ -1631,10 +1968,10 @@ function meadowAtelier(){
   if(k%3!==0||k<6)continue
   const side=k%2?1:-1
   let ang=side*(1.744+.544*cos(k*2.3))
-  putLeaf(p,.26+.131*sin(k*1.61),ang,side>0?0x69bd63:0x71c986,-.21,side*.48)
+  putLeaf(p,.26+.131*sin(k*1.61),ang,side>0?0x359656:0x428236,-.21,side*.48)
   if(k%12===0)bloom(p,.101,k%24?0xffdf72:cream,k*.071,-.184,side*.23)
  }
- curve(companion,.041,.095,0x58b66e,148,8)
+ curve(companion,.041,.095,0x357038,148,8)
  const crook=trellis.getPoint(.413),flower=crook.clone().add(v(-.087,-.431,.113))
  scroll([crook,crook.clone().add(v(.013,-.28,.089)),flower],.044,.029,0x68b965)
  putLeaf(flower,.57,-.914,0x65bf6b,-.17,-.068)
@@ -1679,7 +2016,7 @@ function meadowAtelier(){
    for(let k of [-1,0,1])bell(x+k*.203,5.404-.026*k*j,-7.727,.696,k?0x369d91:0xbd5235,k?.324:.62)
    beam(v(x-.231,5.4,-7.742),v(x+.231,5.4,-7.742),.054,.063,0x9b4533)
  }
- // Fluted bark with an inset knot hollow on the old cherry tree.
+ // Fluted bark with an inset knot hollow on the old tree.
  const bx=-8.05,bz=4.15,by=H(bx,bz)
  const trunk=new T.PlaneGeometry(1,1,62,32),tp=trunk.attributes.position,tc=[]
  for(let i=0;i<tp.count;i++){
@@ -1689,7 +2026,7 @@ function meadowAtelier(){
   let t=hypot((a+.212)/.529,(y-1.49)/.77)
   rad+=.139*exp(-28*(t-1)**2)-.233*(1-sm((t-.556)/.45))
   tp.setXYZ(i,sin(a)*rad-.195*sm((y-1.43)/1.92),y,cos(a)*rad+.158*sm((y-1.438)/2.35))
-  tc.push(mix(0x5a3545,0x995f5b,sm((t-.637)/.461)).map(c=>c*(.966+spiral*1.2+.023*sin(y*11+a*3.2))))
+  tc.push(mix(0x181d36,0x574036,sm((t-.637)/.461)).map(c=>c*(.966+spiral*1.2+.023*sin(y*11+a*3.2))))
  }
  trunk.computeVertexNormals()
  geom(trunk,v(bx,by,bz),unit,(_,n,i)=>tc[i],null,8)
@@ -1700,7 +2037,7 @@ function meadowAtelier(){
     let t=k/5,l=a+.172*sin(t*3.93+j*.632),f=1.65-1.241*sqrt(t)
     points.push(v(bx-.16*t+f*sin(l),by-.21+t*(2.475+.923*cos(j)),bz+f*cos(l)))
    }
-   if(abs(a-PI)>.38&&abs(a-.16)>.717&&a<5.31)scroll(points,.136,.029,j%2?0x975258:0x935058)
+   if(abs(a-PI)>.38&&abs(a-.16)>.717&&a<5.31)scroll(points,.136,.029,j%2?0x574030:0x4c3930)
  }
  // An old hollow has a lip of sapwood, climbing trifoliate leaves and
  // sunlit shelf fungi rather than an ellipse pasted onto the trunk.
@@ -1715,7 +2052,7 @@ function meadowAtelier(){
     let a=PI*i/27
     contour.push(barkPt(-.212+j*.511*sin(a),1.49+.751*cos(a),-.003))
    }
-   curve(contour,.029,.056,j<0?0x95545a:0xae6861,26,6)
+   curve(contour,.029,.056,j<0?0x744933:0x925f36,26,6)
    let vine=[]
    for(let i=0;i<=35;i++){
     let h=.32+i*(j<0?.084:.101),u=-.109+j*(.813+.18*sin(h*2.54+1.91))
@@ -1724,7 +2061,7 @@ function meadowAtelier(){
     if(i%2===0){
      let L=.145+.073*sin(i*.74+j)
      for(let f of [-1,1])putLeaf(p,L,2.41*f+j*.24,0x80ae3f,i*.016,u)
-     if(i%6===0)bloom(p.clone().add(v(.031*j,.012,.036)),.073,0xffb3a5,2.41*i,-.12,u)
+     if(i%6===0)bloom(p.clone().add(v(.031*j,.012,.036)),.073,0xeefaba,2.41*i,-.12,u)
     }
    }
    curve(vine,.034,.011,0x568236,27,5)
@@ -1734,14 +2071,14 @@ function meadowAtelier(){
    orb(p.x,p.y,p.z,s,.31*s,.79*s,0xe6a668)
    orb(p.x,p.y+.021,p.z,.964*s,.319*s,.77*s,0xce6436)
  }
- // Cherry bough sprays, extending across the underside of the canopy.
- let bough=scroll([[-8.119,3.148,4.477],[-7.487,3.86,4.968],[-6.725,4.974,5.3],[-5.466,5.344,5.604]],.181,.031,0x8f504f)
+ // Flowering bough sprays, extending across the underside of the canopy.
+ let bough=scroll([[-8.119,3.148,4.477],[-7.487,3.86,4.968],[-6.725,4.974,5.3],[-5.466,5.344,5.604]],.181,.031,0x46372c)
  for(let i=0;i<10;i++){
    let p=bough.getPoint(.41+.057*i),a=(i%2?-1:1),q=p.clone().add(v(.17*a,.026+i*.018,.23+.238*sin(i)))
-   pole(p,q,.023,.008,0x8f504f,5)
+   pole(p,q,.023,.008,0x46372c,5)
    for(let k=0;k<4;k++){
     let t=q.clone().add(v(.148*cos(k*1.663),.127*sin(k*1.663),.076*sin(k)))
-    bloom(t,r(.079,.144),pick([0xff9dbd,0xffcede,0xff86ad]),r(0,tau),r(-.24,.87),r(-.9,.72))
+    bloom(t,r(.079,.144),pick([0xffd353,0xfff5bf,0x98dbc5]),r(0,tau),r(-.24,.87),r(-.9,.72))
    }
    putLeaf(q,.26,i*.89,0x85b451,-.27)
    if(i===3||i===7)bell(p.x,p.y,p.z,.85,0x3b9491,1.36)
@@ -1771,47 +2108,91 @@ function meadowAtelier(){
   let a=j*.83
   putLeaf(v(sx+.059,sy+.784+j*.061,sz+.015),.347,1.42*sin(a)*2.42,0x7ba744,-.176,a)
  }
- // The lakeside bloom has broad folded blades, rolled tips, a light crease
- // down each petal and staggered golden anthers. It remains a full volume
- // viewed from the back of the sign, not a tracking sprite.
- function lily(x,z,s,angle){
-  const stem=v(x,H(x,z)-.03,z),root=stem.clone().add(v(-.176*s,.972*s,.071*s))
-  const stalk=curve([stem,stem.clone().add(v(.126,.412,-.138)),root],.063*s,.045*s,0x399965,16,9)
-  for(let i=0;i<11;i++){
-   let u=i*2.3997,k=(i+.4)/12,p=stalk.getPoint(k)
-   putLeaf(p,s*(.816-.32*k),1.05+.31*sin(1.77*i),i%2?0x2c9278:0x4bb784,-.136,u)
+ // A whole group of morning cups is a single indexed mesh, not a row of
+ // camera-facing cards. The two end shapes share a root and a midrib: after
+ // sunset the outer petals fold UP, never through the stem or a neighbour.
+ const cups=new T.BufferGeometry(),openedCup=[],foldedCup=[],petalInk=[],petalVein=[],tri=[]
+ function lily(x,z,s,angle,tilt,phase){
+  const stem=v(x,H(x,z)-.03,z),root=stem.clone().add(v(-.165*s,.879*s,.071*s))
+  const stalk=curve([stem,stem.clone().add(v(.117,.412*s,-.138*s)),root],.041*s,.033*s,0x196e51,14,7)
+  for(let i=0;i<8;i++){
+   let u=i*2.3997,k=(i+.4)/10,p=stalk.getPoint(k)
+   putLeaf(p,s*(.826-.393*k),1.27+.16*sin(1.77*i),i%2?0x146543:0x339340,-.216,u)
   }
-  const pivot=new T.Quaternion().setFromEuler(new T.Euler(-.211,angle,.183,'YXZ'))
+  const pivot=new T.Quaternion().setFromEuler(new T.Euler(tilt,angle,.09,'YXZ'))
   const local=(x,y,z)=>v(x*s,y*s,z*s).applyQuaternion(pivot).add(root)
   for(let j=0;j<11;j++){
-   let az=j*tau/6+(j>=6?.5:0),inner=j>=6
-   const blade=new T.PlaneGeometry(1,1,8,12),pos=blade.attributes.position,paint=[]
-   for(let k=0;k<pos.count;k++){
-    const a=2*pos.getX(k),t=.5-pos.getY(k)
-    const w=(.007+(inner?.226:.324)*pow(max(0,sin(PI*t**.956)),.761))*(1+.091*sin(az*4))
-    const ridge=(1-a*a)*(.034+.077*sin(t*PI))
-    const d=(inner?.45:.814)*pow(t,1.79)+.19*sin(t*PI)+.044+ridge
-    const h=(inner?1.04:.83)*t+.116*sin(t*PI)+.145*t*t*cos(az*3.1)+.055*a*a
-    const point=local(sin(az)*d+a*w*cos(az),h,cos(az)*d-a*w*sin(az))
-    pos.setXYZ(k,point.x,point.y,point.z)
-    const blush=mix(0xe85889,inner?0xff95a2:0xff83b3,sm(t))
-    const tone=mix(blush,0xffedac,sm((t-.436)*1.811)*(.68+.256*(1-abs(a))))
-    paint.push(tone.map((v,i)=>v*(1-.079*a*a)+.095*exp(-a*a*51)*sin(PI*t)**2))
+   const az=j*tau/6+(j>=6?.497:0),inner=j>=6
+   for(let b=0;b<=10;b++)for(let k=0;k<=6;k++){
+    const a=k/3-1,t=b/10,crimp=sin(PI*t),g=clamp(1-a*a)
+    const w=(.012+(inner?.293:.386)*pow(max(0,sin(PI*t**1.14)),.628))*(1+.057*sin(az*4))
+    const ridge=g*(.013+.061*crimp)
+    const d=(inner?.469:.841)*pow(t,1.18)+.181*crimp+.037+ridge
+    const h=(inner?.727:.43)*t+.21*crimp+.114*t*t*cos(az*3.11)+.051*a*a
+    const fold=(inner?.096:.122)*t+.17*crimp+.046+ridge
+    const pt=(u,h,w)=>local(sin(az)*u+w*cos(az),h,cos(az)*u-w*sin(az)).toArray()
+    const n=openedCup.length/3
+    openedCup.push(...pt(d,h,a*w));foldedCup.push(...pt(fold,.99*t+.075*crimp+.045*a*a,a*w*.64))
+    const tint=phase>2.4?0xffba21:inner?0x31c8dc:0x3682d3
+    const tone=mix(mix(phase>2.4?0xe65e10:0x173986,tint,sm(t*1.7)),0xfdfcdb,sm((t-.352)*1.47)*(.613+.372*g))
+    petalInk.push(...tone);petalVein.push(a,t,phase,+inner)
+    if(k&&b)tri.push(n-8,n-7,n,n-8,n,n-1)
    }
-   blade.computeVertexNormals()
-   geom(blade,v(),unit,(_,n,k)=>paint[k],null,9)
   }
-  for(let j=0;j<7;j++){
-   const a=j*tau/7,tip=local(.148*sin(a),1.046+.142*sin(2.61*j),.148*cos(a))
-   curve([root,local(.069*sin(a),.68,.069*cos(a)),tip],.02*s,.013*s,0xffdd85,9,5)
-   geom(ball,tip,v(.042*s,.097*s,.042*s),0xffca49,[0,a,.126],7)
+  for(let j=0;j<8;j++){
+   const a=j*tau/8,tip=local(.111*sin(a),.51+.083*sin(2.61*j),.111*cos(a))
+   curve([root,local(.069*sin(a),.36,.069*cos(a)),tip],.016*s,.013*s,0xffda5b,8,5)
+   geom(ball,tip,v(.043*s,.088*s,.044*s),0xffaf18,[0,a,.126],7)
   }
-  shade(x,z,.91*s,.773*s,.48)
+  shade(x,z,.77*s,.791*s,.55)
  }
- lily(3.965,7.983,.899,-.41)
+ lily(3.954,7.583,.966,-.731,.563,.17)
+ lily(4.369,7.065,.591,-.554,.377,1.535)
+ lily(-3.49,6.994,.819,.592,.513,1.15)
+ lily(-3.143,7.68,.529,.528,.48,2.78)
+ lily(-7.416,5.731,.631,-.51,.62,2.61)
+ lily(-3.21,-.661,.568,.22,.49,.7)
+ lily(-7.564,-.93,.703,.33,.43,2.922)
+ lily(4.972,-6.153,.528,.691,.41,1.223)
+ lily(8.312,-6.621,.492,-.49,.36,2.682)
+ attr(cups,'position',openedCup,3);attr(cups,'closed',foldedCup,3)
+ attr(cups,'pigment',petalInk,3);attr(cups,'rib',petalVein,4);cups.setIndex(tri)
+ cups.computeBoundingSphere();cups.boundingSphere.radius+=1.
+ const living=draw(cups,`
+  attribute vec3 closed,pigment;attribute vec4 rib;
+  varying vec3 W,Tint;varying vec4 R;
+  void main(){
+   R=rib;Tint=pigment;
+   float wake=.11+.147*sin(rib.z*2.49);
+   float open=clamp(1.-night-(.61-wake)*dusk-(.819+wake)*dawn,.0,1.);
+   float wind=sin(2.25*time+rib.z*9.1)+.32*sin(3.1*time);
+   W=mix(closed,position,smoothstep(.02,.99,open));
+   W.x+=rib.y*rib.y*.02*wind;
+   gl_Position=projectionMatrix*viewMatrix*vec4(W,1.);
+  }`,`
+  varying vec3 W,Tint;varying vec4 R;
+  void main(){
+   vec3 eye=normalize(cameraPosition-W);
+   vec3 n=normalize(cross(dFdx(W),dFdy(W)));
+   float t=R.y,u=R.x,crease=exp(-u*u*117.);
+   float veins=.039*cos(29.*u+sin(8.*t))*sin(3.14159*t);
+   float rim=1.-smoothstep(.16,.74,abs(dot(n,eye)));
+   vec3 ink=Tint*(.80+.17*(1.-u*u)+.14*dot(n,vec3(.42,.76,.46))+veins);
+   ink+=vec3(.07,.11,.09)*crease+.075*rim;
+   vec3 c=light(ink);
+   c+=vec3(.097,.39,.45)*night*(.3+.7*t)*(.78+.22*sin(2.4*time+R.z*8.));
+   // Sky glints and a displaced lower caustic sit on the unfolding petal.
+   vec2 bead=vec2((u-.36*sin(R.z*11.))*1.02,(t-.67)*2.36);
+   float wet=dawn*(1.-smoothstep(.087,.11,length(bead)));
+   vec3 dew=mix(ink*.55,vec3(.56,.94,1.),smoothstep(-.09,.053,bead.y));
+   dew+=.95*(1.-smoothstep(.008,.046,length(bead+vec2(.023,.041))));
+   c=mix(c,dew,wet);
+   gl_FragColor=vec4(atmosphere(c,W),1.);
+  }`)
+ living.name='meadow-morning-cups'
  // A tuft of parachute seeds on the shaded side of the entrance.
  for(let k=0;k<3;k++){
-  let x=-3.773+k*.348,z=7.93+.297*sin(k*2.53),y=H(x,z)
+  let x=-4.294+k*.249,z=7.97+.267*sin(k*2.53),y=H(x,z)
   let p=v(x,y-.051,z),q=v(x+.173*sin(2.261*k),y+1.337+.27*cos(k*3.45),z+.086)
   curve([p,p.clone().lerp(q,.56).add(v(-.138,.024,-.065)),q],.019,.008,0x7eb764,9,6)
   for(let j=0;j<5;j++)putLeaf(p.clone().add(v(0,.54+.124*sin(j),0)),.473,1.019+.124*j,0x66b77e,.15,j*2.41)
@@ -1830,7 +2211,7 @@ function meadowAtelier(){
   for(let j of [-1,1])for(let i=0;i<3;i++){
    let a=r(0,tau),x=road(z)+j*r(1.17,1.52),d=z+r(-.33,.33),y=H(x,d),b=v(x+.153*cos(a),y+r(.49,.851),d+.13*sin(a))
    pole(v(x,y-.05,d),b,.013,.008,0x679337,4)
-   bloom(b,r(.105,.177),pick([0xff81ad,0xffb94d,0xffeee8,0xff6586,0x969ff6]),a,r(-1.146,-.55),r(-.998,.994),i===1?7:5)
+   bloom(b,r(.105,.177),pick([0x6bc7ed,0xffba23,0xfff7cc,0xdbefe5,0x548bdb]),a,r(-1.146,-.55),r(-.998,.994),i===1?7:5)
    for(let k of [-1,1]){
     let p=b.clone().lerp(v(x,y,d),.38+.127*k)
     putLeaf(p,.321,k*(1.27+.126*i),0x89c641,-.25,.33)
@@ -1840,14 +2221,14 @@ function meadowAtelier(){
  seed=keep
  meadowBreeze()
 }
-// A single instanced field of tumbling, folded sakura petals, and a low
+// A single instanced field of tumbling pearly petals, and a low
 // translucent thread of stove smoke. Neither needs per-frame CPU allocations.
 function meadowBreeze(){
  let keep=seed;seed=67143
  let g=new T.InstancedBufferGeometry(),a=[]
  attr(g,'position',[0,-.91,.23,-.72,-.04,0,-.57,.68,.21,-.23,.91,.36,0,.71,.4,.27,.92,.38,.62,.59,.23,.71,-.09,0,0,.15,-.16],3)
  g.setIndex([8,0,1,8,1,2,8,2,3,8,3,4,8,4,5,8,5,6,8,6,7,8,7,0])
- for(let i=0;i<165;i++)a.push(r(-3.12,3.1),r(-3.35,2.84),r(),r(.025,.074))
+ for(let i=0;i<74;i++)a.push(r(-3.12,3.1),r(-3.35,2.84),r(),r(.025,.074))
  g.setAttribute('motion',new T.InstancedBufferAttribute(new Float32Array(a),4));g.instanceCount=a.length/4
  const petals=draw(g,`attribute vec4 motion;varying vec3 ink;
  void main(){
@@ -1862,7 +2243,7 @@ function meadowBreeze(){
    p.zy=mat2(cos(w),sin(w),-sin(w),cos(w))*p.zy;
    float strength=smoothstep(0.,.11,u)*(1.-smoothstep(.81,1.,u));
    p=base+p*motion.w*strength;
-   ink=atmosphere(light(mix(vec3(1.,.38,.65),vec3(1.,.949,.902),.25+.46*motion.z+position.y*.22)),p);
+   ink=atmosphere(light(mix(vec3(.68,.87,.63),vec3(1.,.979,.757),.25+.46*motion.z+position.y*.22)),p);
    gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
  }`,`varying vec3 ink;void main(){gl_FragColor=vec4(ink,1.);}`)
  petals.name="meadow-sakura"
@@ -1891,7 +2272,7 @@ function meadowBreeze(){
 
 function firstGarden(){
 meadow();wilderness();trees();path();cottage();arch();features();details();meadowAtelier();addResidents(5);finish();gardens();cards(sprays,0)
-motes(lamps.length,0);motes(420,1);motes(200,2)
+motes(lamps.length,0);motes(128,1);motes(46,2)
 for(let [x,y,z,s,c] of [[-1.45,1.55,8,.147,0xffae1e],[1.56,1.23,6.94,.135,0x54dafa],[-3.7,2,2,.165,0xff971a],[2.58,3.65,-3.4,.14,0xffa724],[-6.85,2.43,1.7,.13,0x81efff],[5.1,3.52,-5,.145,0xff785e]])butterfly(x,y,z,s,c)
 }
 function animate(t){
