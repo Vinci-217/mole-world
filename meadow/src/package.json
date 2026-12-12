@@ -1,0 +1,9 @@
+{
+  "name": "meadow-walk",
+  "version": "1.0.0",
+  "private": true,
+  "type":"commonjs",
+  "scripts": {"build":"node build.js ../index.html"},
+  "dependencies": {"three":"0.174.0"},
+  "devDependencies": {"esbuild":"0.28.2"}
+}

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<title>神秘花海 · 风铃花园</title>
+<meta name="viewport" content="width=device-width,height=device-height,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#24474a"><link rel="icon" href="data:,">
+<style>
+:root{font:15px/1.5 "PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:#fffef6;--edge:clamp(18px,3.2vw,58px);--safe:max(23px,env(safe-area-inset-bottom));--ink:#293e31;--fg:#fff9e9}
+*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+body{margin:0;overflow:hidden;overscroll-behavior:none;background:#b9dfe6}
+button{font:inherit;line-height:1;cursor:pointer;color:inherit;border:none;background:none;touch-action:manipulation;padding:0}
+button:focus-visible{outline:3px solid #ffda77;outline-offset:4px}
+[hidden]{display:none!important}
+#world,#veil,#load{position:fixed;inset:0;width:100%;height:100%}
+#world{cursor:grab;touch-action:none}#world:active{cursor:grabbing}
+#veil{background:linear-gradient(149deg,#14352f42,transparent 30%),linear-gradient(to top,#102d294b,transparent 16%);pointer-events:none}
+#load{z-index:10;background:#e1edd8;color:#375646;display:grid;place-items:center;font-weight:600;letter-spacing:.1em;transition:opacity .5s;pointer-events:none}
+header,nav,#bar,#poi,#where,#toast,#joy,#help{position:fixed;display:flex;align-items:center}
+header{top:max(26px,env(safe-area-inset-top));left:var(--edge);align-items:flex-start;flex-direction:column;pointer-events:none;text-shadow:0 2px 7px #14362280}
+h1{font-size:clamp(26px,2.35vw,40px);font-family:"STKaiti","Kaiti SC","Songti SC",serif;font-weight:700;letter-spacing:.15em;margin:0;line-height:1.22}
+#where{position:relative;margin-top:7px;font-size:13px;letter-spacing:.2em;gap:7px}
+#where:before{content:"";width:24px;height:2px;background:#f4d390}
+nav{top:max(26px,env(safe-area-inset-top));right:var(--edge);gap:9px}
+svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8;flex:none;pointer-events:none}
+nav button,#bar button,#poi,#toast{box-shadow:0 2px 5px #18351928;border:1px solid #ffffed70;background:#183e37cf;display:flex;align-items:center;gap:7px;justify-content:center;white-space:nowrap;border-radius:22px;min-height:42px;padding:0 16px;font-size:13px;font-weight:500;letter-spacing:.08em}
+nav button:has(svg:only-child),#bar button:has(svg:only-child){width:43px;padding:0}
+nav button:hover,#bar button:hover,#poi:hover,.focus{background:var(--fg);color:var(--ink)}
+#music[aria-pressed=true] svg{color:#ffda83}
+#bar{bottom:var(--safe);right:var(--edge);gap:8px}
+#help{bottom:calc(var(--safe) + 3px);left:var(--edge);gap:13px;font-size:13px;text-shadow:0 1px 4px #213124,0 2px 4px #213124;white-space:nowrap}
+#help span{display:flex;align-items:center;gap:5px}
+kbd{background:#21392891;color:#fffef7;font:500 12px/1.4 system-ui;padding:4px 7px;border:1px solid #ffffed96;border-radius:7px;letter-spacing:.05em}
+#poi,#toast{left:50%;transform:translateX(-50%);font-size:15px;max-width:min(85vw,500px);min-height:44px;padding:9px 18px;line-height:1.5}
+#poi{bottom:15%;background:#fff6d8e8;color:#254638;font-weight:600}
+#poi:before{content:"E";border-radius:5px;border:1px solid #99734a88;display:inline-block;color:#87532e;padding:1px 7px;font-size:13px;margin-right:2px}
+#toast{top:18%;background:#1b3636e6;text-align:center;white-space:normal;pointer-events:none}
+#joy{display:none;bottom:calc(var(--safe) + 10px);left:var(--edge);border-radius:50%;width:99px;height:99px;background:#18332f41;border:1px solid #fffff28c;justify-content:center;touch-action:none}
+#joy i{border:1px solid #eeffefad;border-radius:50%;background:#fff7dc9e;width:40px;height:40px}
+.hide :is(header,nav,#bar,#poi,#where,#joy,#help,#veil,#toast){display:none}
+dialog{color:#344b3c;background:#fff7df;border:1px solid #d7a05c;border-radius:18px;max-width:min(520px,94vw);max-height:89dvh;box-shadow:0 20px 80px #112e3255;padding:22px 26px}
+dialog::backdrop{background:#1128296e}dialog h2{font:700 23px/1.4 "Songti SC",serif;margin:0 0 12px;letter-spacing:.09em}
+#close{position:absolute;right:15px;top:13px;width:35px;height:35px;font-size:26px;border-radius:50%;background:#264d3912}
+#map{width:100%;height:auto;aspect-ratio:530/352;display:block;border-radius:12px;cursor:pointer}
+#destinations{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:11px}
+#destinations button{display:flex;align-items:center;justify-content:center;line-height:1.2;font-size:13px;gap:5px;padding:9px 5px;background:#385a3a0d;border:1px solid #385a3a42;border-radius:8px}
+#destinations button:hover,#destinations button.here{background:#396044;color:#fff}
+#destinations b{font-size:11px;color:#b97b2d}#destinations button:hover b,#destinations button.here b{color:#f6c672}
+.note{font-size:13px;color:#637460;line-height:1.7;margin:11px 0 0}
+@media(any-pointer:coarse){#joy{display:flex}#help,#poi:before{display:none}}
+@media(max-width:883px){#audioHint{display:none!important}}
+@media(max-width:800px){nav button span,#help{display:none}nav button{width:42px;padding:0}#joy{display:flex}#poi{bottom:24%}}
+@media(max-width:540px){:root{--edge:14px}header,nav{top:max(18px,env(safe-area-inset-top))}nav,#bar{gap:6px}h1{font-size:23px;letter-spacing:.09em}#where{font-size:12px;margin-top:3px}nav button,nav button:has(svg:only-child){width:38px;height:38px;min-height:38px}#bar button{font-size:12px;padding:0 12px}#bar button:has(svg:only-child){width:38px}#bar{bottom:calc(var(--safe) + 3px)}#joy{width:82px;height:82px}#joy i{width:32px;height:32px}#toast{font-size:14px;top:17%}dialog{padding:16px}#destinations{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:370px){#bar button:not(#guide) span{display:none}#bar button:not(#guide){padding:0;width:40px}h1{font-size:20px}nav button,nav button:has(svg:only-child){width:36px;min-height:36px;height:36px}}
+@media(max-height:500px){header,nav{top:12px}#bar{bottom:14px}#poi{bottom:24%}#toast{top:26%}#joy{width:73px;height:73px}#map{max-height:45vh;object-fit:contain}}
+</style></head>
+<body>
+<canvas id="world" aria-label="神秘花海三维漫游"></canvas>
+<div id="veil"></div>
+<header><h1>神秘花海</h1><div id="where">花种坡</div></header>
+<nav>
+<button id="music" type="button" title="播放音乐"><svg viewBox="0 0 24 24"><path d="M9 17.5V6l11-3v12.5M9 10l11-3"/><ellipse cx="6" cy="18" rx="3" ry="2.4"/><ellipse cx="17" cy="16" rx="3" ry="2.4"/></svg><span>音乐</span></button>
+<button id="time" title="切换时段 · T"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.3"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg><span>晴昼</span></button>
+<button id="photo" aria-label="保存照片" title="保存照片 · P"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="15" rx="3"/><circle cx="12" cy="13.5" r="4"/><path d="M8 6l1.4-3h5.2L16 6"/></svg></button>
+<button id="fullscreen" aria-label="全屏" title="全屏 · F"><svg viewBox="0 0 24 24"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg></button>
+</nav>
+<div id="help"><span><kbd>WASD</kbd> 漫步</span><span><kbd>Shift</kbd> 快跑</span><span>拖动看四周</span><span id="audioHint" hidden>点击画面听原曲</span></div>
+<div id="bar">
+<button id="home" title="回到花种坡 · R" aria-label="回到花种坡"><svg viewBox="0 0 24 24"><path d="M4 11v9h16v-9M2 12 12 3l10 9M9 20v-6h6v6"/></svg></button>
+<button id="bird" title="俯瞰花海 · Q"><svg viewBox="0 0 24 24"><path d="M1 18 9 5l4 7 3-4 7 10H1Z"/><circle cx="17.5" cy="5" r="2"/></svg><span>俯瞰</span></button>
+<button id="guide" aria-label="花海地图" title="花海地图 · G"><svg viewBox="0 0 24 24"><path d="M2 6l7-3 6 3 7-3v15l-7 3-6-3-7 3ZM9 3v15m6-12v15"/></svg><span>地图</span></button>
+</div>
+<div id="joy"><i></i></div>
+<button id="poi" aria-live="polite" hidden></button><div id="toast" role="status" hidden></div>
+<dialog id="guidebook" aria-labelledby="title"><button id="close" aria-label="关闭地图">×</button><h2 id="title">花海地图</h2><canvas width="1060" height="704" id="map" aria-label="花海地图，可从下方列表选择目的地"></canvas><div id="destinations"></div><p class="note">沿着小径自由探索，或点地名直接前往。靠近时，按 E 或点提示互动。</p></dialog>
+<div id="load" role="status">风吹过花海…</div>
+<script>window.addEventListener('error',e=>{let n=document.querySelector('#load');if(n&&!document.body.dataset.ready){n.textContent='请使用支持 WebGL 2 的浏览器，并启用硬件加速';n.style.opacity='1'}})</script>
+<script>/* APP */</script>
+<!-- LICENSE -->
+</body></html>
