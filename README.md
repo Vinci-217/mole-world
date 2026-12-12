@@ -1,8 +1,8 @@
-# 神秘花海 · 花影绘卷
+# 神秘花海 · 晴岚
 
-在《萤潮》的欧式花海上重做光线、材质和构图，默认保留萤暮。沿蔷薇拱门往坡下走，穿过石拱桥，再绕到庄园和玻璃花房。一条约 127 米的小径串起十一个机位，另有一条砾石岔路通向庄园正门前。也可以离开小径自由走。
+以[上午首版](https://vinci-217.github.io/mole-world/previews/mole-first/)的植被造型和地表画法为基础，在欧式花谷中重新布置。默认使用晴昼，可切换萤暮。沿蔷薇拱门往坡下走，穿过石拱桥，再绕到庄园和玻璃花房。一条约 127 米的小径串起十一个机位，另有一条砾石岔路通向庄园正门前。也可以离开小径自由走。默认从画中花径出发；按 R 回拱门，再按 G 可走完全程。
 
-[进入花影绘卷](https://vinci-217.github.io/mole-world/previews/mole-painted/#postcard) · [庄园正面](https://vinci-217.github.io/mole-world/previews/mole-painted/?v=painted&time=day#manor) · [上一版《萤潮》](https://vinci-217.github.io/mole-world/previews/mole-firefly/)
+[进入晴岚](https://vinci-217.github.io/mole-world/previews/mole-bloom/#postcard) · [庄园正面](https://vinci-217.github.io/mole-world/previews/mole-bloom/?v=bloom&time=day#manor) · [上一版《花影绘卷》](https://vinci-217.github.io/mole-world/previews/mole-painted/)
 
 ## 操作
 
@@ -15,11 +15,17 @@
 
 普通时段仍可切回，只有“萤暮”使用幻境特效。靠近金铃藤门，金绿光线沿藤蔓逐段亮起；走到桥边，溪面出现随流纹折射的萤潮；进入玻璃圆亭，可以从四周看悬浮的星图和黄铜天球仪。脚步亮纹留在地面后淡去。减少动态效果的系统设置会关闭脚步亮纹并减弱旋转。
 
-[藤门](https://vinci-217.github.io/mole-world/previews/mole-painted/?v=painted#vine) · [溪边](https://vinci-217.github.io/mole-world/previews/mole-painted/?v=painted#stream) · [玻璃圆亭](https://vinci-217.github.io/mole-world/previews/mole-painted/?v=painted#end)
+[藤门](https://vinci-217.github.io/mole-world/previews/mole-bloom/?v=bloom&time=dream#vine) · [溪边](https://vinci-217.github.io/mole-world/previews/mole-bloom/?v=bloom&time=dream#stream) · [玻璃圆亭](https://vinci-217.github.io/mole-world/previews/mole-bloom/?v=bloom&time=dream#end)
 
 ## 美术验收
 
-[本项目的画风调试技能](.agents/skills/meadow-lookdev/SKILL.md)包含固定机位验收脚本和灯光、材质、镜头检查。源自 [Three.js 游戏技能](https://github.com/openai/plugins/blob/main/plugins/game-studio/skills/three-webgl-game/SKILL.md)的做法已在本项目验证，未添加第三方运行时依赖。[已找回的首版](https://github.com/Vinci-217/mole-world/blob/bd64b3a9e9a2772eb8a26d200d2e83812e73568b/index.html)只用于构图和色彩对照，未覆盖现有地图、音频和互动。
+[本项目的画风调试技能](.agents/skills/meadow-lookdev/SKILL.md)包含固定机位验收脚本和灯光、材质、镜头检查。源自 [Three.js 游戏技能](https://github.com/openai/plugins/blob/main/plugins/game-studio/skills/three-webgl-game/SKILL.md)的做法已在本项目验证，未添加第三方运行时依赖。[已找回的首版](https://github.com/Vinci-217/mole-world/blob/bd64b3a9e9a2772eb8a26d200d2e83812e73568b/index.html)提供花树和草地的源码及视觉对照；未覆盖现有步行、音频和互动。
+
+## 首版与欧式花谷如何合在一起
+
+- 近景花树从[首版 garden.js](https://github.com/Vinci-217/mole-world/blob/bd64b3a9e9a2772eb8a26d200d2e83812e73568b/src/garden.js)的树干、根系、分枝和成簇花冠移植，而不是沿用上一轮花树模型。草地继承首版的大色块和土路过渡，再贴合现有坡面与步行路线。
+- 保留新版的欧式主宅、石桥和玻璃圆亭，在更清透的白天渲染中重新摆好前、中、远景。首版湖岸的睡莲模型做法也用于这个花谷的浅水区域。
+- 页面标题沿用首版题字；字体许可证随源文件和成品提供。新版原声仍读取仓库已有的页游曲，不覆盖首版自身的配乐。
 
 ## 制作
 

@@ -1,5 +1,5 @@
-import {mix,clamp,noise,smooth,random,manorSpur} from './layout.js'
-import {air} from './common.js'
+import {clamp,smooth,random,manorSpur} from './layout.js'
+import {air,outColor} from './common.js'
 
 // Seamless material tile, not a screen-space overlay: each stone contributes
 // height, mineral tone and footprint. Repeated in world metres and mipmapped.
@@ -27,8 +27,74 @@ function gravelTile(T){
  return tex
 }
 
+// The meadow and the plants now share the first edition's paper shadow.
+// It is rasterised only once, after the parterre, trees and stepping stones
+// have registered their footprints. Unlike the old 64-m image the new map
+// covers the whole walk, including the far conservatory and both banks.
+export function paperShadow(env){
+ if(env.paperShadow)return env.paperShadow
+ const {T,shades,mobile}=env,n=mobile?768:1280,s=n/128
+ const pixels=new Uint8Array(n*n).fill(255)
+ for(const q of shades){
+  if(!(q.r>0&&q.s>0))continue
+  const cx=(q.x+64)*s-.5,cz=(q.z+64)*s-.5,r=Math.max(.64,q.r*s)
+  const x0=Math.max(0,Math.ceil(cx-r)),x1=Math.min(n-1,Math.floor(cx+r))
+  const z0=Math.max(0,Math.ceil(cz-r)),z1=Math.min(n-1,Math.floor(cz+r))
+  for(let j=z0;j<=z1;j++){
+   const dz=(j-cz)/r
+   for(let i=x0;i<=x1;i++){
+    const dx=(i-cx)/r,d=dx*dx+dz*dz
+    if(d>=1)continue
+    const k=j*n+i
+    pixels[k]=Math.round(pixels[k]*(1-clamp(q.s)*(1-d)**2))
+   }
+  }
+ }
+ const texture=new T.DataTexture(pixels,n,n,T.RedFormat)
+ texture.magFilter=T.LinearFilter;texture.minFilter=T.LinearMipmapLinearFilter
+ texture.generateMipmaps=true;texture.needsUpdate=true
+ env.paperShadow=texture
+ return texture
+}
+
+// garden.js @ bd64b3a, shade(), garden() and the value-noise basis.
+// Pigment is still authored in the first meadow's display space. Convert
+// exactly once to linear light for the valley's mirror and five times of day.
+export const gardenPaint=air+`
+uniform sampler2D shadowPaper;
+float meadowHash(vec2 p){
+ vec3 p3=fract(p.xyx*.1031);p3+=dot(p3,p3.yzx+33.33);
+ return fract((p3.x+p3.y)*p3.z);
+}
+float meadowNoise(vec2 p){
+ vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+ return mix(mix(meadowHash(i),meadowHash(i+vec2(1,0)),f.x),
+            mix(meadowHash(i+vec2(0,1)),meadowHash(i+1.),f.x),f.y);
+}
+float sunOcclusion(){
+ #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+  DirectionalLightShadow l=directionalLightShadows[0];
+  return getShadow(directionalShadowMap[0],l.shadowMapSize,l.shadowIntensity,
+        l.shadowBias,l.shadowRadius,vDirectionalShadowCoord[0]);
+ #else
+  return 1.;
+ #endif
+}
+float shade(vec2 p){
+ float oc=texture2D(shadowPaper,p/128.+.5).r;
+ return clamp(oc+.24*(meadowNoise(p*2.)-.5)+.15*(meadowNoise(5.*p)-.5),.04,1.);
+}
+vec3 garden(vec3 c,vec3 p,float oc){
+ c*=mix(vec3(.28,.45,.69),vec3(1.06,1.02,1.),oc);
+ vec3 noon=mix(vec3(1.),sunColor,.61);
+ vec3 ink=pow(max(vec3(0.),c),vec3(2.12));
+ ink*=mix(vec3(.134,.227,.42),noon,sunFlux);
+ ink+=vec3(.004,.013,.023)*(1.-oc*.94)*(.83+.32*moonFlux);
+ return horizon(ink,p);
+}
+`
 export function init(env) {
- const {T,scene,land,edge,shades,trail,frame,mobile}=env
+ const {T,scene,land,edge,trail,frame,mobile}=env
  const step=mobile?.475:.34,n=Math.ceil(51/step)
  const half=Array.from({length:n+1},(_,i)=>i*51/n)
  // Uniform near the visitor and progressively coarser outside the walking area.
@@ -37,22 +103,8 @@ export function init(env) {
  const pos=new Float32Array(w*w*3),attr=new Float32Array(w*w*3)
  const idx=new Uint32Array((w-1)*(w-1)*6)
  let g=0
- // Stamp occlusion into the ground itself rather than drawing lots of flat dark
- // discs. This keeps the contact shadow conformal on the steep stone stairs.
- const ao=new Float32Array(w*w).fill(1)
- for(const {x,z,r,s} of shades){
-  if(!Number.isFinite(x+z+r+s)||r<=0)continue
-  for(let j=0;j<w;j++){
-   const dz=(coords[j]-z)/r
-   if(Math.abs(dz)>1)continue
-   for(let i=0;i<w;i++){
-    const dx=(coords[i]-x)/r, d=dx*dx+dz*dz
-    if(d<1)ao[j*w+i]*=1-s*((1-d)**2)
-   }
-  }
- }
  for(let j=0;j<w;j++)for(let i=0;i<w;i++){
-  const x=coords[i],z=coords[j],id=i+j*w, k=3*id,r=Math.hypot(x,z)
+  const x=coords[i],z=coords[j],id=i+j*w, k=3*id
   const d=edge(x,z),height=land(x,z)
   pos[k]=x;pos[k+1]=height-.005;pos[k+2]=z
   const within=Math.abs(x)<24&&z>-58&&z<49
@@ -60,7 +112,7 @@ export function init(env) {
   attr[k+1]=clamp(d,-4,8)
   const valley=(land(x-.97,z)+land(x+.97,z)+land(x,z+.97)+land(x,z-.97))*.25-height
   const under=Math.exp(-((x+9)*(x+9))*.22)*smooth(10,7,Math.abs(z))
-  attr[k+2]=clamp(ao[id],.27,1)*(1-.32*under)*clamp(1-.46*Math.max(0,valley),.72,1)
+  attr[k+2]=(1-.54*under)*clamp(1-.46*Math.max(0,valley),.72,1)
   if(i+1<w&&j+1<w){
    idx[g++]=id;idx[g++]=id+w;idx[g++]=id+1
    idx[g++]=id+w;idx[g++]=id+w+1;idx[g++]=id+1
@@ -70,81 +122,70 @@ export function init(env) {
  geo.setAttribute('position',new T.BufferAttribute(pos,3))
  geo.setAttribute('weave',new T.BufferAttribute(attr,3))
  geo.setIndex(new T.BufferAttribute(idx,1));geo.computeVertexNormals()
- const mat=new T.MeshLambertMaterial({color:0xffffff})
- const gravel=gravelTile(T)
- mat.onBeforeCompile=s=>{
-  Object.assign(s.uniforms,frame)
-  s.uniforms.pathGravel={value:gravel}
-  s.vertexShader='attribute vec3 weave; varying vec3 bed; varying vec3 lawn; varying vec3 turf;\n'+s.vertexShader.replace('#include <begin_vertex>',`
-   #include <begin_vertex>
-   bed=weave;lawn=position;turf=normal;
-  `)
-  s.fragmentShader=air+'\nuniform sampler2D pathGravel; varying vec3 bed; varying vec3 lawn; varying vec3 turf;\n'+s.fragmentShader
-  s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',`
-   vec2 field=lawn.xz;
-   // Long, tapered patches sit in the ground plane (not a camera overlay).
-   // The same coarse wash steers both pigment and the broken lawn boundary.
-   vec2 slope=twirl*field;
-   vec2 drift=dn(field*.29).xy-.5;
-   float cloud=mist(field*.138+.37*drift);
-   float tuft=rough(field*.89);
-   vec2 stroke=vec2(slope.x*1.35,slope.y*5.5)+drift*1.78;
-   vec4 brush=dn(stroke);
-   float fine=rough(field*3.39+2.2);
-   float fleck=dn(stroke*vec2(3.11,2.7)+brush.rg).r;
-   float grassy=cloud+.23*(tuft-.5)+.104*(brush.r-.5);
-   float midtone=smoothstep(.236,.64,grassy);
-   float tips=smoothstep(.538,.691,grassy+.104*(brush.g-.5));
-   float gleam=smoothstep(.619,.739,.54*brush.b+.28*tuft+.18*fleck);
-   vec3 green=mix(vec3(.034,.119,.058),vec3(.195,.371,.076),midtone);
-   green=mix(green,vec3(.324,.478,.090),.79*tips);
-   green+=vec3(.051,.051,.012)*gleam;
-   green*=.913+.118*tuft+.068*brush.g;
-   // Warm compacted clay below the cool slate flags. Most marks cling to
-   // the edge of the footpath, leaving its centre easy to follow by eye.
-   vec3 dune=mix(vec3(.247,.131,.076),vec3(.632,.407,.222),.39*cloud+.36*tuft+.25*fine);
-   float nib=smoothstep(.51,.70,.61*brush.a+.39*fine);
-   float centerline=bed.x+(tuft-.5)*.39+(fine-.5)*.34+.07*fleck+.18*(brush.b-.5)+.11*(nib-.5);
-   float trailMask=1.-smoothstep(.881,1.42,centerline);
-   float margin=smoothstep(.55,.92,centerline)*(1.-smoothstep(1.07,1.47,centerline));
-   dune*=1.-.24*margin;
-   trailMask*=1.-.24*margin*nib;
-   vec2 stoneUv=field*.44;
-   vec3 gravelBits=texture2D(pathGravel,stoneUv).rgb;
-   float closeness=1.-smoothstep(9.,29.,distance(lawn,cameraPosition));
-   float pebble=smoothstep(.035,.25,gravelBits.r);
-   float grains=smoothstep(.54,.88,.34*fine+.66*fleck);
-   vec3 stone=mix(vec3(.26,.19,.125),vec3(.82,.71,.52),gravelBits.g*.85+.02);
-   dune*=.853+.2*fine+.084*fleck+.12*grains;
-   dune*=1.-.19*gravelBits.b*(1.-pebble)*closeness;
-   dune=mix(dune,stone,pebble*closeness*(.43+.28*margin));
-   vec3 ground=mix(green,dune,trailMask*.97);
-   float slick=1.-smoothstep(.08,.83,bed.y+.7*(tuft-.5));
-   float talus=1.-smoothstep(.58,.82,turf.y+.18*(fine-.5));
-   vec3 rock=mix(vec3(.054,.093,.106),vec3(.30,.244,.152),tuft*.66+brush.r*.34);
-   ground=mix(ground,rock,max(talus,.92*slick));
-   ground*=mix(vec3(.72,.92,1.03),vec3(1.),smoothstep(.09,1.28,bed.y));
-   float speckle=1.-smoothstep(16.,36.,distance(lawn,cameraPosition));
-   ground*=1.+speckle*(fleck-.5)*.062;
-   ground*=mix(vec3(.802,.948,1.095),vec3(1.),bed.z);
-   diffuseColor.rgb*=ground*bed.z;
-  `).replace('#include <normal_fragment_begin>',`
-   #include <normal_fragment_begin>
-   vec2 bumps=dn(field*32.0).rg-.5;
-   float p0=gravelBits.r;
-   vec2 relief=vec2(texture2D(pathGravel,stoneUv+vec2(.004,0.)).r-p0,
-                    texture2D(pathGravel,stoneUv+vec2(0.,.004)).r-p0);
-   vec2 detail=bumps*.027-relief*trailMask*closeness*.53;
-   normal=normalize(normal+mat3(viewMatrix)*vec3(detail.x,0.,detail.y));
-  `).replace('#include <aomap_fragment>',`
-   #include <aomap_fragment>
-   // Keep the brushwork underneath the actual shadow map.
-   reflectedLight.directDiffuse*=mix(vec3(1.018,1.012,.963),vec3(1.),moonFlux);
-   reflectedLight.indirectDiffuse*=vec3(.905,.979,1.112);
-  `)
- }
+ const mat=new T.ShaderMaterial({
+  lights:true,fog:true,uniforms:{
+   ...T.UniformsUtils.merge([T.UniformsLib.lights,T.UniformsLib.fog]),...frame,
+   pathGravel:{value:gravelTile(T)},shadowPaper:{value:paperShadow(env)}
+  },
+  vertexShader:`
+   #include <common>
+   #include <shadowmap_pars_vertex>
+   #include <fog_pars_vertex>
+   attribute vec3 weave;
+   varying vec3 W,bed;
+   varying float L,up;
+   void main(){
+    W=position;bed=weave;
+    L=.86+.42*normal.x+.14*normal.y;up=normal.y;
+    vec3 transformedNormal=mat3(viewMatrix)*normal;
+    vec4 worldPosition=vec4(W,1.);
+    vec4 mvPosition=viewMatrix*worldPosition;
+    gl_Position=projectionMatrix*mvPosition;
+    #include <shadowmap_vertex>
+    #include <fog_vertex>
+   }`,
+  fragmentShader:`
+   #include <common>
+   #include <packing>
+   #include <shadowmap_pars_fragment>
+   #include <fog_pars_fragment>
+   ${gardenPaint}
+   varying vec3 W,bed;
+   varying float L,up;
+   uniform sampler2D pathGravel;
+   void main(){
+    vec2 p=W.xz;
+    // The actual three frequencies, side light, dry brush and soft path
+    // threshold from meadow(). Only the wider valley trail is rescaled.
+    float n=meadowNoise(p*.46)*.6+meadowNoise(p*1.6)*.26+meadowNoise(p*6.)*.14;
+    vec3 grass=mix(vec3(.08,.39,.22),vec3(.76,.92,.28),smoothstep(.13,.88,n));
+    vec3 dirt=mix(vec3(.60,.39,.23),vec3(1.,.83,.56),n);
+    float d=bed.x*.754;
+    float margin=smoothstep(.48,1.13,d+n*.59-.26);
+    float distanceToEye=length(W-cameraPosition);
+    float focus=1.-smoothstep(8.,26.,distanceToEye);
+    // Cool mint in gullies, celery in full light. Avoid acid-yellow peaks.
+    float fold=rough(twirl*p*vec2(.096,.27));
+    grass=mix(grass,vec3(.28,.641,.475),.213+.17*(1.-fold));
+    grass*=mix(vec3(.83,.88,1.08),vec3(1.11,1.05,.97),smoothstep(.22,.76,fold));
+    vec3 gravel=texture2D(pathGravel,p*.44).rgb;
+    float pebble=smoothstep(.035,.25,gravel.r);
+    dirt*=1.-.127*gravel.b*(1.-pebble)*focus;
+    dirt=mix(dirt,mix(vec3(.56,.44,.33),vec3(.98,.88,.68),gravel.g),pebble*focus*.68);
+    vec3 c=mix(dirt,grass,margin);
+    float paper=.89+.14*meadowNoise(p*27.)+.05*meadowNoise(p*80.);
+    c*=mix(1.,L,.78)*mix(.985,paper,focus);
+    float slick=1.-smoothstep(.08,.88,bed.y+.61*(n-.5));
+    float rock=1.-smoothstep(.55,.805,up+.22*(n-.5));
+    c=mix(c,mix(vec3(.235,.335,.32),vec3(.687,.604,.46),n),max(rock,.93*slick));
+    c*=mix(vec3(.68,.92,1.03),vec3(1.),smoothstep(.09,1.28,bed.y));
+    vec3 col=garden(c,W,shade(p)*bed.z*(.48+.52*sunOcclusion()));
+    gl_FragColor=vec4(col,1.);
+    ${outColor}
+    #include <fog_fragment>
+   }`
+ })
  const obj=new T.Mesh(geo,mat)
- obj.name='庄园小径 · 细砾、溪岸与花田';obj.receiveShadow=true;obj.renderOrder=1;scene.add(obj)
+ obj.name='晨野 · 首版草甸、碎砾与溪岸';obj.receiveShadow=true;obj.renderOrder=1;scene.add(obj)
  env.terrain=obj
 }
-

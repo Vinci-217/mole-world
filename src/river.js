@@ -14,7 +14,7 @@ export function init(env){
  g.setAttribute('position',new T.Float32BufferAttribute(v,3))
  g.setAttribute('bank',new T.Float32BufferAttribute(a,2));g.setIndex(faces)
  const mirror=new T.PerspectiveCamera(),pt=new T.Vector3(),up=new T.Vector3()
- const reflectMap=new T.WebGLRenderTarget(mobile?320:576,mobile?222:352,{depthBuffer:true,generateMipmaps:false})
+ const reflectMap=new T.WebGLRenderTarget(mobile?336:672,mobile?222:387,{depthBuffer:true,generateMipmaps:false})
  const uniforms={...frame,mirrorVP:{value:new T.Matrix4()},reflectMap:{value:reflectMap.texture},reflectMix:{value:0}}
  const mat=new T.ShaderMaterial({
   uniforms,side:T.DoubleSide,
@@ -51,7 +51,12 @@ export function init(env){
     vec2 glint=dn((p-flow*.37)*vec2(7.,14.)+bend.zy).ra-.5;
     // Slow, legible wave planes. Reserve the smallest frequencies for
     // split glints; they should not shear the entire reflected landscape.
-    vec2 curl=(big*.054+mid*.021+glint*.006)*mix(1.,.54,smoothstep(12.,41.,length(eye)));
+    // Apply the old lake's layered advected frequencies to the reflection
+    // distortion, but keep depth/flow/bridge occlusion of the new creek.
+    float broad=dn(p*vec2(.83,3.)-vec2(.14,.66)*airTime).r;
+    float chop=dn(p*vec2(1.7,7.4)+airTime*.83).g;
+    float roll=.5*(broad+chop)-.5;
+    vec2 curl=(big*.036+mid*.013+glint*.004)*mix(1.,.54,smoothstep(12.,41.,length(eye)))+vec2(roll*.009,roll*.027);
     float dots=wakeAt(p-vec2(-4.51,4.63),.285)+wakeAt(p-vec2(-1.69,4.96),.734)+wakeAt(p-vec2(1.08,3.19),.497);
     curl+=dots*(mid*.21+vec2(.006,.012));
     vec2 altar=(p-vec2(-8.8,.65))*vec2(.79,1.31);
@@ -68,7 +73,7 @@ export function init(env){
     if(reflectMix>.001){
      vec4 projected=mirrorVP*vec4(water,1.);
      vec2 uv=projected.xy/projected.w*.5+.5;
-     uv+=curl*vec2(.176,.333);
+     uv+=curl*vec2(.165,.296);
      vec2 border=min(uv,1.-uv);
      float fade=smoothstep(.008,.078,min(border.x,border.y))*step(.01,projected.w);
      mirror=mix(mirror,texture2D(reflectMap,uv).rgb,fade*reflectMix);
@@ -76,8 +81,8 @@ export function init(env){
     float depth=smoothstep(.025,2.32,wall.x+.36*(bend.x-.5));
     // Honey coloured shallows run into a band of jade then deeper blue.
     float shoal=smoothstep(.035,.82,depth);
-    vec3 pond=mix(vec3(.253,.331,.173),vec3(.032,.325,.249),shoal);
-    pond=mix(pond,vec3(.009,.17,.233),smoothstep(.30,1.,depth));
+    vec3 pond=mix(vec3(.248,.361,.222),vec3(.028,.362,.307),shoal);
+    pond=mix(pond,vec3(.018,.181,.286),smoothstep(.30,1.,depth));
     pond*=mix(vec3(1.),vec3(.82,.931,1.41),moonFlux);
     float wave=1.-smoothstep(.017,.087,abs(.51-.82*bend.x-.17*bend.g-.21*mid.r));
     float slope=sat(.38+dn(p*.106).g*.87);
@@ -114,7 +119,7 @@ export function init(env){
      float fold=abs(a+b);
      float convergence=1.-smoothstep(.015,.22,fold);
      float tendril=.34+.63*smoothstep(.24,.81,bend.g+.27*glint.r);
-     luster=.62*pool*(sunFlux+.27*dreamAmount)*mask*tendril;
+     luster=.47*pool*(sunFlux+.24*dreamAmount)*mask*tendril;
      // Suppress distant aliasing rather than baking highlights into the colour.
      luster*=1.-smoothstep(.011,.061,footprint);
      float streak=convergence+.156*exp(-fold*2.83);
@@ -145,7 +150,12 @@ export function init(env){
     float edge=streaks*openSky*coverage;
     float brilliant=smoothstep(.668,.779,.69*strokes.b+.31*(glint.g+.5))*smoothstep(.43,.86,mid.r+.5);
     float catchlight=(.32+.44*wave+.28*pool)*brilliant;
-    color+=vec3(1.21,.992,.65)*catchlight*mask*daysheen*coverage;
+    color+=vec3(.78,1.04,1.10)*catchlight*mask*daysheen*coverage*.57;
+    // Sunlit sparkles follow one soft strip down the stream, not an
+    // all-river glitter overlay. Crest noise stretches along the current.
+    float f=smoothstep(.67,.82,.52*broad+.48*chop);
+    float sunPath=pow(sat(dot(ref,sunDir)),12.);
+    color+=sunPath*f*vec3(1.24,1.10,.87)*sunFlux*(.24+.41*coverage);
     color+=vec3(.309,.669,.589)*edge*mask*(.24+.51*sunFlux+.16*dreamAmount);
     color+=vec3(.184,.402,.45)*(.116*wave+.19*openSky*streaks)*mask*daysheen;
     vec3 star=normalize(d+sunDir);
@@ -159,7 +169,7 @@ export function init(env){
     float lacing=pow(.5+.5*cos(2.7*p.x-2.15*p.y+.93*sin(p.y*2.8+airTime)),8.);
     color+=reach*vec3(.15,.54,.55)*(loops*.43+tideFace*.83);
     color+=reach*vec3(.34,.21,.66)*lacing*(.22+.55*tideFace);
-    color=mix(color,airColor,1.-exp(-sqr(lengthEye*.0034)));
+    color=mix(color,airColor,1.-exp(-sqr(lengthEye*.0024)));
     gl_FragColor=vec4(color,1.);
     `+outColor+`
    }

@@ -1,8 +1,9 @@
 // Grove studies • no stock geometry. All lengths are metres.
-// A spray is an arched, wind-driven surface carrying one of eight ink stamps.
+// A spray is an arched, wind-driven surface carrying one of six ink stamps.
 // The stamps keep the interiors of crowns broken up even at a distance; the
 // boughs are fully modelled all the way through, visible from underneath.
 import { random, clamp, mix } from './layout.js'
+import { firstTree } from './first-tree.js'
 
 const TAU=Math.PI*2, {cos,sin,sqrt}=Math
 
@@ -114,45 +115,14 @@ function paints(T,mobile) {
   }
  }
  function randBetween(a,b){return mix(a,b,rand())}
- // Petal shadows, open clusters, gilt stamens and the occasional bare
- // twig occupy two dedicated atlas tiles. Only the orchard uses these.
- function apricot(dense){
-  const oval=(x,y,a,b,t,v,g=0)=>{
-   c.beginPath();c.ellipse(x,y,a,b,t,0,TAU);c.fillStyle=tone(v,0,g);c.fill()
-  }
-  function flower(x,y,size,v,a){
-   for(let j=0;j<5;j++){
-    const t=a+j*TAU/5,dx=cos(t),dy=sin(t)
-    const r=size*(.53+rand()*.18)
-    oval(x+dx*r*.77,y+dy*r*.69,r,r*.79,t,v-.14*dy+rand()*.13-.061)
-   }
-   if(size>9){
-    oval(x,y,size*.30,size*.248,a,.21,.16)
-    oval(x+size*.12,y-size*.09,size*.157,size*.121,a,.88,.95)
-   }
-  }
-  const sprays=dense?13:7
-  for(let j=0;j<sprays;j++){
-   const u=(j%2?-1:1)*(1-j/sprays)
-   const x=254+152*u+randBetween(-33,33),y=344-272*j/sprays+randBetween(-23,26)
-   const v=.28+.48*(j/sprays)+randBetween(-.093,.08)
-   if(dense)oval(x,y,82,55,-u*.6,v-.063)
-   else oval(x,y,36,22,-u*.58,v-.076)
-   const size=dense?85:56
-   for(let i=0;i<(dense?17:8);i++){
-    const a=rand()*TAU,r=sqrt(rand())*size,dx=r*cos(a),dy=r*sin(a)*.72
-    flower(x+dx,y+dy,randBetween(10,28),v-dy*.003+randBetween(-.15,.15),a)
-   }
-  }
- }
- for(let i=0;i<8;i++){
+ for(let i=0;i<6;i++){
   c.save()
   c.translate((i%4)*512,Math.floor(i/4)*512)
   c.beginPath();c.rect(5,5,502,502);c.clip()
   c.translate(256,256)
   c.scale(i===3?1:i===4?.91:.84,i===5?.95:1)
   c.translate(-256,-256)
-  if(i<4)draw(i);else if(i<6)wash(i===5);else apricot(i===6)
+  if(i<4)draw(i);else wash(i===5)
   c.restore()
  }
  return texture
@@ -231,13 +201,6 @@ function pigments(T,env) {
    float slope=dot(n,ray);
    float plane=smoothstep(-.07,.61,slope+.40*(v-.5))*(.22+.78*lit);
    float value=.56*v+.44*smoothstep(.29,.72,v);
-   if(tex.y<.5 && tex.x>.5){
-    vec3 shade=mix(vec3(.49,.082,.149),vec3(1.01,.484,.361),smoothstep(.0,.55,value));
-    vec3 bloom=mix(shade,vec3(1.13,1.01,.832),smoothstep(.42,.86,value));
-    bloom=mix(bloom,vec3(.11,.054,.026),ink.g*.91);
-    bloom=mix(bloom,vec3(1.02,.563,.064),ink.b);
-    c=bloom*hue*(sky*vec3(1.04,.88,.96)+sun*light*(.24+.65*plane)+vec3(.069,.035,.029));
-   }else{
     vec3 low=hue*vec3(.36,.51,.85)+vec3(.002,.031,.047);
     vec3 high=hue*vec3(1.48,1.26,.84);
     vec3 moss=mix(low,high,value);
@@ -246,7 +209,6 @@ function pigments(T,env) {
     c=moss*(sky*.66+light*sun*(.094+.86*plane)*(.44+.67*value));
     c+=sun*light*vec3(.112,.081,.008)*crest;
     c+=sky*vec3(.003,.009,.015)*(1.-plane);
-   }
  `
  const bark=`
    float shade=smoothstep(-.31,.82,dot(n,ray))*(.14+.86*lit);
@@ -385,7 +347,9 @@ export function init(env) {
  const {T,ground,mobile}=env
  const V=(x,y,z)=>new T.Vector3(x,y,z)
  const colors=pigments(T,env)
- const rand=random(527305)
+ // Previous grove RNG checkpoint immediately after the old gate tree.
+ // Transplanting the tree should not move any other tree in the valley.
+ const rand=random(mobile?31680748:252582983)
  const randBetween=(a,b)=>mix(a,b,rand())
  let zone
  const shadeSize=288,dapple=new Uint8Array(shadeSize*shadeSize)
@@ -503,60 +467,6 @@ export function init(env) {
  }
 
  const leaves=['#588d41','#7b9f43','#43895e','#356f5b','#5f8438','#97af42','#c18f36'].map(x=>new T.Color(x))
- // Broken crown on the windward side of the passage. The crooked left fork
- // and the long low, open arm follow the entrance composition, not a seed.
- function guardian(){
-  const x=-5.35,z=32,y=ground(x,z),p=(i,j,k)=>V(x+i,y+j,z+k)
-  env.block(x,z,.96);under(x+.43,z,5.1,.82)
-  env.shade(x-.3,z+.2,2.9,.21)
-  roots(x,y,z,.75,true)
-  const stem=[p(.03,-.52,0),p(-.06,.21,.06),p(-.37,1.07,-.11),p(-.29,1.94,-.34),
-   p(.1,2.63,-.29),p(.11,3.26,-.19),p(-.31,4.18,-.03),p(.04,5.59,.08),
-   p(-.3,6.12,.28),p(.26,7.16,.6),p(1.18,7.76,.52)]
-  limb(stem,[1.04,.9,.69,.591,.606,.498,.403,.346,.239,.137,.039],21,3)
-  const tuft=(e,a,k,c=leaves[0],v=1)=>crown(e,a,k,c,2,v)
-  function arm(coords,r,k,c,az=0){
-   const row=coords.map(([i,j,h])=>p(i,j,h)),n=row.length-1
-   limb(row,row.map((_,i)=>r*(.085+.915*(1-i/n)**1.22)),r>.23?15:9,3)
-   const end=row[n]
-   const a=az+Math.atan2(end.z-row[n-2].z,end.x-row[n-2].x)
-   tuft(end,a,1.38*k,c,1.09)
-   for(let i=1;i<=3;i++){
-    const from=row[Math.max(1,n-i)]
-    const theta=a+(i%2===1?1:-1)*(i>2?1.8:1.29)+randBetween(-.32,.32)
-    const dx=cos(theta)*k,dz=sin(theta)*k
-    const h=k*randBetween(.51,1.13)
-    const tip=from.clone().add(V(dx,h,dz))
-    limb([from,from.clone().add(V(.44*dx,.32*h,.54*dz)),
-     tip.clone().add(V(-.24*dx,-.47*h,-.19*dz)),tip],
-    [r*.36,r*.24,r*.124,.012],6,2)
-    tuft(tip,theta,randBetween(.85,1.31)*k,c,randBetween(.74,1))
-    if(i<3){
-     const twig=tip.clone().add(V(-.36*dz,.43*k,.65*dx))
-     limb([tip,tip.clone().lerp(twig,.66).add(V(.04,-.16,.02)),twig],[.038,.022,.006],5)
-     spray(twig,a-.35,k*.79,k*.42,-.21,.26,.4,c,1.29,2,2)
-    }
-   }
-  }
-  arm([[.04,2.65,-.32],[.59,3.45,-.45],[.8,4.18,-.36],[.64,4.96,-.26],
-    [.73,5.48,-.08],[1.18,5.86,-.17],[1.63,6.16,-.15]],.326,.91,leaves[0])
-  arm([[-.26,4.12,-.1],[-1,4.31,-.85],[-1.24,4.88,-1.49],
-    [-2.06,4.83,-2.29],[-2.56,5.08,-3.09]],.31,1.36,leaves[2])
-  arm([[-.26,4,-.07],[-.44,4.42,.89],[-.76,4.84,1.43],
-    [-.65,4.96,2.51],[-.14,5.52,3.18]],.235,1.52,leaves[3])
-  arm([[0,5.42,.07],[.82,5.99,.25],[1.7,6.08,.67],
-    [2.48,6.57,.42],[3.18,6.98,.82]],.287,1.54,leaves[2])
-  arm([[-.29,5.98,.27],[-1.26,6.32,.21],[-1.88,6.28,.75],
-    [-2.69,6.71,.95],[-3.16,7.18,.61]],.19,1.73,leaves[0])
-  arm([[.11,6.93,.38],[.51,7.47,-.48],[.34,7.67,-.84],
-    [.28,7.96,-1.56]],.15,1.76,leaves[1])
-  tuft(stem.at(-1),.52,1.96,leaves[1])
-  // A tiny, old broken branch with just two short living shoots.
-  const spur=[p(-.27,1.98,-.2),p(.33,2.36,.29),p(.69,2.36,.57),p(.81,2.57,.79)]
-  limb(spur,[.194,.127,.09,.047],11,2)
-  for(let i=0;i<3;i++)spray(spur.at(-1),-.2+i*2.11,.39,.45,.25,.13,-.29,leaves[1],.8+i*.13,2,2)
- }
-
  function tree(x,z,h,rot,type,quality,color) {
   const dist=quality===0,willow=type===1,pine=type===2
   const r=h*(pine?.039:willow?.061:.047),y=ground(x,z)
@@ -662,7 +572,8 @@ export function init(env) {
   }
  }
  zone=batch(T,env,colors,'Wind gate',true)
- guardian()
+ const flowering=firstTree(env,under)
+ flowering.plant(zone.bark,-6.95,29.75,.76,0,'花海初版 · 门前春樱',.54)
  birches(3.34,31.51,7.93,.19,true)
  tree(10.27,28.57,6.6,3.6,2,1,leaves[2])
  zone.done()
@@ -722,65 +633,11 @@ export function init(env) {
   }
   zone.done()
  }
- // A low arm from the riverbank frames the view of the manor. Place
- // this after the seeded groves; it must not re-roll the distant trees.
- function orchard(){
-  const x=-17.25,z=-9.55,y=ground(x,z),p=(u,v,w)=>V(x+u,y+v,z+w)
-  const bark=new T.Color('#6c3f38')
-  const silver=new T.Color('#6b9a73')
-  const blush=['#fff9ec','#ffdccf','#ffe6cd','#fff6de'].map(v=>new T.Color(v))
-  env.block(x,z,.54);under(x-.28,z-.43,3.21,.57);roots(x,y,z,.50,true)
-  const trunk=[p(0,-.38,0),p(.15,.34,.06),p(.12,1.12,-.02),p(-.07,1.73,.11),
-   p(-.18,2.31,.15),p(-.43,2.88,.22),p(-.53,3.73,.14),p(-.81,4.42,.36),p(-.49,5.34,.62)]
-  limb(trunk,[.73,.563,.44,.392,.356,.294,.222,.154,.055],15,3,bark)
-  function panicle(o,a,s,k){
-   const cream=blush[k%blush.length]
-   // A few moss-green shoots remain visible behind the petals.
-   for(let i=0;i<2;i++)spray(o,a+i*3.08,s*.68,s*1.06,-s*.23,.13,.28,silver,.94,2,1)
-   for(let j=0;j<5;j++){
-    const f=a+j*2.399
-    const origin=o.clone().add(V(.12*s*cos(f),-.46*s,.12*s*sin(f)))
-    spray(origin,f,s*.47,s*2.41,s*(1.23+.19*sin(j)),s*.24,.29*cos(f),cream,.91+.056*j,6,2)
-   }
-   for(let j=0;j<(mobile?5:8);j++){
-    const f=a+j*2.399
-    const origin=o.clone().add(V(.43*s*cos(f),.16*s*cos(f*2),.43*s*sin(f)))
-    // A few downward-facing scallops keep the underside round. Do not
-    // point every brush over the edge of the limb like a row of needles.
-    const hang=j%3===0
-    spray(origin,f,hang?s*.21:s*(.72+.12*cos(f)),s*1.18,hang?-s*.81:s*(-.25+.32*sin(f*2)),.13,.34*sin(f),cream,1.05+.15*cos(f),7,2)
-   }
-  }
-  function arm(from,via,to,s,k){
-   const a=Math.atan2(to.z-via.z,to.x-via.x)
-   const elbow=via.clone().lerp(to,.56).add(V(.14,-.21,-.078))
-   const wrist=from.clone().lerp(via,.59).add(V(-.15,.11,-.08))
-   limb([from,wrist,via,elbow,to],[.205*s,.158*s,.121*s,.066*s,.018],11,3,bark)
-   panicle(to,a,s,k)
-   for(let i=0;i<3;i++){
-    const end=i===0?elbow:via
-    const angle=a+(i===1?-1:1)*(1.08+.39*i)
-    const tip=end.clone().add(V(cos(angle)*s-.39*i,s*(.35+.26*i),sin(angle)*s-.22*i))
-    const knee=end.clone().lerp(tip,.53).add(V(.18,-.18,.11))
-    limb([end,knee,tip],[.075*s,.042*s,.008],7,3,bark)
-    const bud=knee.clone().add(V(.18*sin(a),.106,.31*cos(a)))
-    limb([knee,bud],[.036,.008],5,1,bark)
-    spray(bud,-1.1+a,.38*s,.86*s,-.39,.046,.51,blush[k],1.07,7,2)
-    panicle(tip,angle,s*(.64+.13*i),k+i+1)
-   }
-  }
-  arm(trunk[4],p(-1.03,3.24,-.71),p(-1.86,3.87,-1.69),.91,1)
-  arm(trunk[5],p(.18,3.83,-1.03),p(.18,4.96,-2.35),1.09,0)
-  arm(trunk[6],p(-1.69,4.26,.45),p(-2.95,4.77,.09),1.31,2)
-  arm(trunk[6],p(.51,4.39,1.34),p(1.63,4.92,1.83),1.21,0)
-  arm(trunk[7],p(-.89,5.37,-1.05),p(-1.26,5.86,-1.88),1.18,0)
-  panicle(trunk[8],.45,1.55,3)
- }
- zone=batch(T,env,colors,'溪畔 · 早杏',true)
- orchard()
+ zone=batch(T,env,colors,'溪畔 · 春樱',true)
+ flowering.plant(zone.bark,-17.25,-9.55,.64,.34,'花海初版 · 溪畔春樱',1.08,true)
  zone.done()
  const fall=mapleFall(env,11,-16)
- return tick=>{colors.advance(tick);fall(tick)}
+ return tick=>{colors.advance(tick);flowering.advance(tick);fall(tick)}
 }
 
 // Folded maple blades and a thin petiole, with the same silhouette when

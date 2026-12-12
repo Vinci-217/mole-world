@@ -7,7 +7,7 @@ const tau=2*Math.PI
 // R is a slope lit from above, G a sideways slope for the travelling sun,
 // B the optical thickness, A coverage. All quantities are linear.
 function cumulus(T,mobile){
- const width=mobile?1664:2816, height=width*3/16, scale=width/tau
+ const width=mobile?1920:3584, height=width*3/16, scale=width/tau
  const foam=new Float32Array(width*height)
  const bytes=new Uint8Array(foam.length*4),seed=random(771592)
  function lobe(x,y,r,h,f,t){
@@ -17,41 +17,76 @@ function cumulus(T,mobile){
    for(let i=Math.floor(x-r*half);i<=x+r*half;i++){
     const ax=(i-x)/r
     const k=j*width+(i+width)%width
-    const depth=Math.sqrt(Math.max(0,1-ax*ax-d*d))*h
-    const z=(depth+t)*smooth(f-.022*scale,f+.027*scale,j)
+    const depth=Math.sqrt(Math.max(0,1-ax*ax-d*d))*(h+t)
+    const z=depth*smooth(f-.022*scale,f+.027*scale,j)
     const q=Math.max(0,.012*scale-Math.abs(foam[k]-z))
     foam[k]=Math.max(foam[k],z)+q*q/(.048*scale)
    }
   }
  }
- // Choose the silhouettes with the two gaps over the manor and hillside.
- const groups=[[-.81,.225,.39,.115],[-.47,.135,.235,.075],
-  [-.258,.156,.247,.148],[.41,.143,.24,.123],[.69,.219,.148,.064],
-  [1.06,.317,.33,.18],[1.52,.15,.42,.16],[2.08,.165,.34,.21],
-  [2.65,.176,.51,.14],[3.12,.24,.33,.088],[-2.93,.19,.24,.13],
-  [-2.33,.222,.34,.128],[-1.95,.36,.26,.092],[-1.62,.162,.33,.162],[-1.18,.137,.28,.18]]
- for(const [az,level,w,h] of groups){
-  const x=(az+Math.PI)*scale, floor=level*scale, top=h*scale
-  for(let i=0;i<19;i++){
-   const q=i/9-1
-   const r=top*(.24+.33*seed())*(1-.78*q*q)
-   const f=floor+q*q*top*.07+(.08*seed()-.06)*top
-   const mid=x+q*w*scale, y=f+(.15+seed()*.46)*top*(1-q*q)
-   lobe(mid,y,r*1.21,r,f,0)
-   for(let j=0;j<8;j++){
-    const a=seed()*tau,t=r*(.57+.38*seed()),s=r*(.19+.33*seed())
-    lobe(mid+Math.cos(a)*t,y+Math.sin(a)*t,s*1.14,s,f,r*(seed()-.46))
-   }
+ // The large towers are drawn in angular coordinates. Broad, low skirts
+ // and small side-lit daughter clouds share a sunward edge, not a row of
+ // identical overlapping circles. Keep a clear run for the sun and moon.
+ function billow(az,level,r,h,limit,depth=0,order=2){
+  const x=az*scale,y=level*scale,t=depth*scale
+  lobe(x+width*.5,y,r*scale,h*scale,limit*scale,t)
+  if(!order)return
+  const count=order===2?10:6
+  for(let j=0;j<count;j++){
+   const a=(j+seed()*.8)*tau/count
+   const rise=Math.sin(a), drift=.65+.27*seed()
+   const rad=.19+.24*seed()
+   const height=h*(.21+.23*seed())
+   const ay=level+h*drift*rise
+   if(ay+height<limit)continue
+   billow(az+r*drift*Math.cos(a),ay,r*rad,height,limit,
+           (depth+h)*(Math.sqrt(1-drift*drift)+.093*seed()+.025)-height,order-1)
+  }
+ }
+ const towers=[
+  // Near the roof: a wind-blown tower over the blossom tree.
+  [-1.24,.258,.264,.103],[-1.08,.317,.17,.139],[-.865,.275,.22,.109],
+  [-.994,.389,.119,.128],[-.939,.467,.099,.102],[-.812,.363,.078,.079],
+  [-.659,.254,.127,.066],[-.705,.332,.043,.034],
+  // Above the valley: irregular rising shoulders, side lit by the sun.
+  [-.468,.239,.205,.083],[-.37,.307,.116,.091],[-.328,.338,.064,.065],
+  [-.291,.246,.136,.083],[-.206,.268,.067,.057],[-.142,.208,.083,.049],
+  [-.076,.221,.039,.03],[-.56,.353,.045,.021],
+  [.397,.196,.206,.068],[.465,.285,.179,.094],[.521,.327,.079,.081],
+  [.322,.26,.073,.051],[.239,.215,.055,.036],[.655,.252,.109,.049]
+ ]
+ for(const [az,level,r,h] of towers){
+  billow(az,level,r,h,Math.min(.205,level-h*.9))
+ }
+ // Secondary banks form a complete panorama, including the south ridge.
+ for(const [az,level,w,h] of [[1.06,.301,.33,.19],[1.52,.15,.42,.16],
+  [2.08,.175,.34,.218],[2.65,.176,.51,.14],[3.12,.24,.33,.088],
+  [-2.93,.19,.24,.13],[-2.33,.222,.34,.128],[-1.95,.36,.26,.092],
+  [-1.62,.162,.33,.162]]){
+  for(let i=0;i<11;i++){
+   const q=i*.2-1,r=h*(.36+.34*seed())*(1-.77*q*q)
+   billow(az+q*w,level+(.15+seed()*.54)*h*(1-q*q),r*1.21,r,level-.016,0,1)
   }
  }
  for(let k=width;k<foam.length-width;k++){
   const v=foam[k]
-  const dy=(foam[k-width]-foam[k+width])*.5,dx=(foam[k-1]-foam[k+1])*.5
+  if(!v)continue
+  const dy=(foam[k-width]-foam[k+width])*.34+(foam[k-3*width]-foam[k+3*width])*.053
+  const dx=(foam[k-1]-foam[k+1])*.34+(foam[k-3]-foam[k+3])*.053
   const d=1/Math.sqrt(1+dx*dx+dy*dy)
   bytes[k*4]=255*(.5+.5*dy*d)
   bytes[k*4+1]=255*(.5+.5*dx*d)
-  bytes[k*4+2]=255*clamp(v/(.095*scale))
-  bytes[k*4+3]=255*smooth(.003*scale,.027*scale,v)
+  // Thickness + local occlusion. The dark undersides are cast by the
+  // upper shelves, rather than a vertical gradient painted on the dome.
+  let shelter=0
+  for(let n=1;n<=3;n++){
+   const step=Math.round(.006*scale*(1<<n))
+   const a=k+step*width
+   const top=foam[a]*.5+.25*(foam[a-step]+foam[a+step])
+   shelter=Math.max(shelter,clamp((top-v)/step))
+  }
+  bytes[k*4+2]=255*clamp(.53*v/(.119*scale)+.47*shelter)
+  bytes[k*4+3]=255*smooth(.0019*scale,.017*scale,v)
  }
  const tex=new T.DataTexture(bytes,width,height,T.RGBAFormat)
  tex.wrapS=T.RepeatWrapping
@@ -88,12 +123,19 @@ function firmament(env){
     sky+=vec3(.065,.115,.095)*ribbon*sunFlux;
     // A higher belt of clear turquoise skylight above the western roofs.
     sky+=vec3(.036,.138,.115)*exp(-sqr((elev-.54)*4.5))*sunFlux;
+    // Low turquoise air, a short gradient to cobalt and a deeper zenith.
+    // Work in scene-linear colour: high clouds can still exceed sky value.
+    vec3 clear=mix(vec3(.43,.781,1.056),vec3(.009,.314,1.043),
+                   smoothstep(.019,.388,elev));
+    clear=mix(clear,vec3(.005,.076,.481),smoothstep(.365,.934,elev));
+    clear+=vec3(.002,.083,.046)*exp(-sqr((elev-.266)*8.7));
+    sky=mix(sky,clear,brightDay);
     float a=atan(d.x,-d.z);
-    vec2 p=vec2(a-airTime*.0017,elev);
+    vec2 p=vec2(a-airTime*.00122,elev);
     // Fine angulated rolls on the edge of a large illuminated cumulus.
     vec2 tile=d.xz*vec2(23.,29.)+p.y*vec2(5.,44.)+vec2(-.019*airTime,0.);
     vec2 sway=vec2(rough(tile),rough(tile+7.48+airTime*.044))-.5;
-    vec2 uv=(p+sway*vec2(.034,.019))*vec2(.15915494,.84882636)+vec2(.5,0.);
+    vec2 uv=(p+sway*vec2(.022,.015))*vec2(.15915494,.84882636)+vec2(.5,0.);
     vec4 cloud=textureLod(cumulusTex,uv,.48);
     float facingSky=dot(sunDir,vec3(cos(a),0.,sin(a)));
     float incident=sat(-.25+1.39*cloud.x+.55*(cloud.y-.5)*facingSky+.19*sway.y);
@@ -104,6 +146,23 @@ function firmament(env){
     float pane=.43*scatter+.36*smoothstep(.24,.41,scatter)+.21*smoothstep(.62,.72,scatter);
     float cap=smoothstep(.62,.93,incident+.24*(1.-cloud.b)+.08*sway.y);
     vec3 body=mix(vec3(.24,.48,.91),vec3(1.18,1.29,1.42),pane);
+    // The billow reads at three distances: bright scalloped cap,
+    // reflected underside and the occluded fold just under the cap.
+    vec2 grad=cloud.rg*2.-1.;
+    float side=clamp(facingSky*2.3,-.86,.86);
+    float beam=grad.x*.93+grad.y*side;
+    float height=smoothstep(.205,.45,elev);
+    float trough=cloud.b;
+    float sculpt=.44+.40*beam+.18*height-.48*trough+.19*sway.y;
+    float fold=smoothstep(.02,.24,sculpt);
+    float light=smoothstep(.37,.51,sculpt);
+    float pearl=smoothstep(.57,.82,sculpt);
+    vec3 shadow=mix(vec3(.196,.383,.825),vec3(.367,.613,.967),fold);
+    vec3 halfLight=mix(shadow,vec3(.75,.936,1.157),.35*fold+.65*light);
+    vec3 silver=mix(halfLight,vec3(1.84,1.79,1.72),pearl);
+    float lining=smoothstep(.25,.95,.27+beam+.46*(1.-cloud.a));
+    silver+=lining*vec3(.26,.21,.146)*(1.-trough);
+    body=mix(body,silver,brightDay);
     vec3 sunset=mix(vec3(.145,.19,.43),vec3(1.33,.73,.38),pane);
     sunset=mix(sunset,vec3(1.91,1.25,.69),cap*.69);
     vec3 cloudLit=mix(body,sunset,dusk*.81);
@@ -113,8 +172,26 @@ function firmament(env){
     cloudLit=mix(cloudLit,amethyst,dreamAmount);
     vec2 cir=d.xz/max(.16,.19+elev)*vec2(1.6,5.2)+vec2(.014,-.003)*airTime;
     float cirrus=smoothstep(.49,.72,mist(cir*1.34+sway*.38));
-    sky=mix(sky,mix(sunColor,vec3(.12,.16,.29),moonFlux),.21*cirrus);
+    // Long sloping cirrus strokes, above and behind the denser clouds.
+    // Two spatial scales keep a snapped edge and a soft trailing fringe.
+    vec2 high=d.xz/max(.17,elev+.12);
+    vec2 stroke=vec2(1.7*high.x+high.y,high.y-.122*high.x);
+    float fibre=mist(stroke*vec2(.98,24.)+sway*.21+airTime*vec2(-.007,.003));
+    float brush=smoothstep(.42,.73,cirrus*.44+fibre*.56);
+    sky=mix(sky,mix(sunColor,vec3(.12,.16,.29),moonFlux),
+            mix(.21*cirrus, .021*cirrus+.109*brush,brightDay));
     vec3 glow=sunColor*sunFlux*(pow(facing,6.)*.43+pow(facing,85.)*.91);
+    vec3 offset=d-sunDir;
+    float radiusSun=length(offset);
+    float brightness=1./(1.+sqr(radiusSun*23.));
+    vec3 solar=vec3(.13,.848,1.028)*brightness;
+    solar+=vec3(1.,.988,.867)*3.61/(1.+sqr(radiusSun*57.));
+    vec2 delta=vec2(offset.x,offset.y+.048*offset.x);
+    float streak=exp(-abs(delta.y)*410.-sqr(delta.x*8.4));
+    streak+=.32*exp(-abs(delta.x+.12*delta.y)*420.-sqr(delta.y*12.));
+    streak+=.38*exp(-abs(delta.x-delta.y)*357.-sqr(delta.y*19.));
+    solar+=streak*vec3(.587,.653,.653);
+    glow=mix(glow,solar,brightDay);
     vec2 starUV=vec2(a,asin(clamp(d.y,-1.,1.)))*136.;
     vec2 key=floor(starUV);
     vec3 r=dn(key+.5).rgb;
@@ -122,8 +199,9 @@ function firmament(env){
     float galaxy=mist(d.xy*vec2(7.,16.)+13.)*pow(sat(1.-abs(d.y+.24*d.x-.58)),8.);
     sky+=vec3(.014,.032,.094)*galaxy*moonFlux;
     sky+=(step(.974,r.z)*glint*(.9+.27*sin(airTime*1.3+r.x*35.)))*moonFlux*elev*2.;
-    float sunDisc=1.-smoothstep(.016,.018,length(d-sunDir));
-    sky+=sunColor*sunDisc*3.9*sunFlux+glow;
+    float penumbra=max(.0011,fwidth(radiusSun));
+    float sunDisc=1.-smoothstep(.016-penumbra,.016+penumbra,radiusSun);
+    sky+=sunColor*sunDisc*6.9*sunFlux+glow;
     // The valley-facing sky opens into translucent, folded curtains. Low
     // and high filaments have separate hue and dissolve at their ends.
     if(dreamAmount>.002){
@@ -266,7 +344,11 @@ function hills(env){
     float clouds=smoothstep(.34,.54,rough(wPos.xz*.028+vec2(.009,.003)*airTime+.13*cove.xy));
     float nl=sat(dot(n,sunDir));
     float brush=.36*nl+.42*smoothstep(.24,.44,nl)+.22*smoothstep(.66,.85,nl);
-    float direct=(.085+.93*brush)*(.36+.64*clouds);
+    // An open strip of pasture catches the low reflected court light.
+    // Adjacent slopes still turn away from the sun into a blue half shade.
+    float grazing=sat(dot(n,normalize(vec3(-.54,.65,.58))));
+    float lee=.082+.221*smoothstep(.31,.73,grazing);
+    float direct=(.085+.93*brush+brightDay*lee)*(.36+.64*clouds);
     vec3 color=base*(sky+sunColor*lum.y*direct);
     color=mix(color,color*vec3(.49,.93,1.35)+vec3(.008,.013,.036),
               (.34+.39*(1.-direct))*dreamAmount);

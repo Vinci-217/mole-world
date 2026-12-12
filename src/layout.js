@@ -137,6 +137,23 @@ export function createLayout(){
   }
   return true
  }
- return {ground,land,edge,manorSpur,river,breadth,wet,bridgeY,trail,points,at,ribbon,length,clear,block,near,shade,shades,obstacles,hotspots,walkable}
+ // Test the same exclusion circles, bridge and slope limits as a real step.
+ // This is only called when starting a walk, not during the render loop.
+ function rejoin(x,z,s,offset){
+  if(offset>6.25)return null
+  for(let lead=clamp(offset*.9,1.55,4.35);lead>.42;lead-=.6){
+   const b=at(s+lead),dx=b.x-x,dz=b.z-z
+   const n=Math.ceil(Math.hypot(dx,dz)/.09)
+   let y=ground(x,z),valid=true
+   for(let i=1;i<=n;i++){
+    const u=x+dx*i/n,v=z+dz*i/n,h=ground(u,v)
+    if(!walkable(u,v,.23)||Math.abs(h-y)>.8){valid=false;break}
+    y=h
+   }
+   if(valid)return b
+  }
+  return null
+ }
+ return {ground,land,edge,manorSpur,river,breadth,wet,bridgeY,trail,points,at,ribbon,length,clear,block,near,shade,shades,obstacles,hotspots,walkable,rejoin}
 }
 

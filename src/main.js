@@ -12,6 +12,7 @@ import {init as blossomArch} from './blossom-arch.js'
 import {init as fauna} from './fauna.js'
 import {init as enchantment} from './enchantment.js'
 import {init as river} from './river.js'
+import {init as shoreFlowers} from './shore-flowers.js'
 import {init as airborne} from './airborne.js'
 import {init as music} from './music.js'
 
@@ -60,9 +61,9 @@ function start(){
  let unlock
  const enter=new Promise(resolve=>{unlock=resolve})
  const env={...createLayout(),T,canvas,scene,renderer,camera,player,mobile,reduced,enter,unlock,toast,sunLight,skyLight,light}
- const points=[['morning','清晨',.293],['day','正午',.468],['gold','斜阳',.685],['dream','萤暮',.768],['night','星夜',.854]]
+ const points=[['morning','清晨',.293],['day','晴昼',.468],['gold','斜阳',.685],['dream','萤暮',.768],['night','星夜',.854]]
  let current=points.findIndex(([v])=>v===query.get('time'))
- if(current<0)current=3
+ if(current<0)current=1
  let phase=points[current][2],target=phase
  studio(env);env.frame.dreamAmount.value=points[current][0]==='dream'?1:0;env.setSun(0,phase)
  function timeLabel(){
@@ -87,7 +88,7 @@ function start(){
  }
  resize();addEventListener('resize',resize)
  const control=pilot(env)
- const update=[atmosphere,village,passage,blossomArch,canopy,fauna,botany,terrain,airborne,music,enchantment,river].map(f=>f(env)).filter(f=>typeof f==='function')
+ const update=[atmosphere,village,passage,blossomArch,canopy,fauna,botany,terrain,airborne,music,enchantment,shoreFlowers,river].map(f=>f(env)).filter(f=>typeof f==='function')
  const focus=new T.Vector3(Infinity,Infinity,Infinity),sun=new T.Vector3()
  const center=new T.Vector3(),fwd=new T.Vector3()
  function shadow(){

@@ -7,23 +7,29 @@ const labels=[['蔷薇拱门',7],['春坡',24],['溪岸',34],['涟漪桥',54],['
 // x, z, yaw, pitch, then optional vertical lens (at landscape aspect) and
 // height. A location is a walkable point, not a cutaway or a forced flyby.
 const shots={
- gate:[0,38,.109,-.122,53,1.46],slope:[-8.21,25.6,.061,-.077,48,1.08],
+ gate:[.65,38,.247,-.049,53,1.30],slope:[-8.05,25.35,.107,-.037,52,1.37],
  vine:[-6.53,21.53,-.171,-.137,56,1.29],
  friend:[-4.97,19.23,-1.47,-.207],
  bridge:[-8.63,11.44,.047,.022],
  stream:[-1.75,9.35,.86,-.114],
  grove:[1.23,-18.15,-1.6,.128],
- postcard:[-11.53,-9.71,.856,.278,52,1.57],
+ postcard:[-10.28,-9.32,.873,.315,55,1.76],
  manor:[-10.8,-11.4,.34,.255],ridge:[7,-43,2.73,-.14],
  end:[-13.69,-38.27,.803,.349,51,1.32]
 }
 // In a narrow frame favour the doorway and the path over a bisected hedge.
 const portraitShots={
+ gate:[-.18,38,.26,-.086,58,1.38],
  manor:[-9.18,-5.28,.364,.185],
- postcard:[-12.15,-9.44,.731,.292,58,1.76],
- slope:[-6.81,25.42,.13,-.14,58,1.41],
+ postcard:[-11.69,-9.31,.751,.293,58,1.72],
+ slope:[-6.81,25.42,.223,-.08,58,1.47],
  vine:[-6.57,22.23,-.248,-.15,58,1.38],
  end:[-13.69,-38.27,.929,.329,58,1.44]
+}
+// Open in the garden at human height. #gate and R still begin at metre zero.
+function linkedView(){
+ const id=location.hash.slice(1)||'postcard'
+ return Object.hasOwn(shots,id)?id:'gate'
 }
 function nearby(env,p){
  let found=Infinity, best=null
@@ -40,7 +46,7 @@ export function pilot(env){
  const hint=$('hint'),where=$('where'),help=$('helpText'),views=$('views'),viewButton=$('viewButton')
  let hop=0,distance=0,automatic=false,targetYaw=0,targetPitch=0,lean=0,step=0
  let movementX=0,movementZ=0,viewID=null,moveID=null,cx=0,cy=0,touchTime=0,dx=0,dy=0
- let focus=null,go=0,label='',turnBack=0
+ let focus=null,go=0,label='',turnBack=0,join=null,posed=false,narrow=false
  const walkingEye=p.eye
  let lens=1,shotEye=walkingEye
  const controlKey='KeyW KeyA KeyS KeyD ArrowUp ArrowDown ArrowLeft ArrowRight KeyR KeyT KeyG KeyP KeyE KeyH ShiftLeft ShiftRight KeyV'.split(' ')
@@ -53,12 +59,16 @@ export function pilot(env){
   walk.setAttribute('aria-label',on?'停下':'沿小径漫步')
   walk.querySelector('span').textContent=flag
   state.walk=on?'auto':'manual'
+  join=null
   if(!on)return
-  if(distance>length-.15){place('gate');toggleAuto(true);return}
-  if(go>3.7){
-   automatic=false;toggleAuto(false);toast('先回到小径附近，再点漫步');return
+  if(distance>length-.18&&go<.28){home();toggleAuto(true);return}
+  // Framed locations can lie off the ribbon, e.g. next to the lilies.
+  // Take one verified diagonal to rejoin; never snap the visitor to the path.
+  if(go>.74){
+   join=env.rejoin(p.x,p.z,distance,go)
+   if(!join){toggleAuto(false);toast('先回到小径附近，再点漫步');return}
   }
-  turnBack=0
+  posed=false;turnBack=0
  }
  function locate(){
   let d=1e4
@@ -73,8 +83,9 @@ export function pilot(env){
  }
  function place(key){
   toggleAuto(false)
+  narrow=camera.aspect<.82;posed=true;turnBack=0
   const [x,z,yaw,pitch,fov=58,eye=walkingEye]=
-   (camera.aspect<.82&&Object.hasOwn(portraitShots,key)?portraitShots[key]:shots[key])||shots.gate
+   (narrow&&Object.hasOwn(portraitShots,key)?portraitShots[key]:shots[key])||shots.gate
   lens=Math.tan(58*Math.PI/360)/Math.tan(fov*Math.PI/360)
   shotEye=eye
   p.x=x;p.z=z;p.y=ground(x,z);p.yaw=targetYaw=yaw;p.pitch=targetPitch=pitch
@@ -95,7 +106,7 @@ export function pilot(env){
  }
  function home(){
   keys.clear();place('gate')
-  if(location.hash&&location.hash!=='#gate')location.hash='gate'
+  if(location.hash!=='#gate')location.hash='gate'
  }
  function wake(){
   unlock()
@@ -141,7 +152,9 @@ export function pilot(env){
  function release(){keys.clear();pending.clear();viewID=null;resetPad()}
  window.addEventListener('blur',release)
  document.addEventListener('visibilitychange',release)
- window.addEventListener('hashchange',()=>{const id=location.hash.slice(1);const key=Object.hasOwn(shots,id)?id:'gate';if(key!==state.view)place(key)})
+ window.addEventListener('hashchange',()=>{const key=linkedView();if(key!==state.view)place(key)})
+ // A bare postcard may be rotated on a phone; never reset a visitor's aim or position.
+ window.addEventListener('resize',()=>{if(posed&&narrow!==(camera.aspect<.82))place(state.view)})
  function stick(e){
   if(e.pointerId!==moveID)return
   const a=pad.getBoundingClientRect(),x=e.clientX-a.left-a.width*.5,y=e.clientY-a.top-a.height*.5
@@ -162,7 +175,7 @@ export function pilot(env){
   if(e.pointerId!==viewID)return
   const x=e.clientX-cx,y=e.clientY-cy;cx=e.clientX;cy=e.clientY
   targetYaw-=x*sense;targetPitch=clamp(targetPitch-y*sense,-1.38,1.37)
-  turnBack=3.2
+  posed=false;turnBack=3.2
  }
  canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(e.pointerId===viewID)viewID=null}
  const key=k=>Number(keys.has(k))
@@ -183,7 +196,7 @@ export function pilot(env){
    p.y=ground(p.x,p.z)
   }
  }
- {const id=location.hash.slice(1);place(Object.hasOwn(shots,id)?id:'gate')}
+ place(linkedView())
  return tick
  function tick(dt){
   if(dt>0)pending.clear()
@@ -191,7 +204,8 @@ export function pilot(env){
   const v=key('KeyW')+key('ArrowUp')-key('KeyS')-key('ArrowDown')+movementZ
   const h=key('KeyD')-key('KeyA')+movementX
   if(automatic){
-   const next=at(distance+1.3),ahead=at(distance+5.2)
+   if(join&&Math.hypot(join.x-p.x,join.z-p.z)<.15)join=null
+   const next=join||at(distance+1.3),ahead=at(distance+5.2)
    const speed=(key('ShiftLeft')||key('ShiftRight'))?3.6:1.72
    const angle=face(p.x,p.z,next.x,next.z)
    const step=Math.min(Math.hypot(next.x-p.x,next.z-p.z),dt*speed)
@@ -216,9 +230,10 @@ export function pilot(env){
     const eyeLine=mix(groundLine,facadePitch*.82,facade*.84)
     targetPitch=mix(targetPitch,mix(eyeLine,.29,arrival),1-Math.exp(-dt*2.1))
    }
-   if(distance>length-.17){toggleAuto(false);toast('到了玻璃花房。四下看看吧。')}
+   if(distance>length-.17&&go<.28){toggleAuto(false);toast('到了玻璃花房。四下看看吧。')}
    else if(dt>0&&step>0&&oldX===p.x&&oldZ===p.z){toggleAuto(false);toast('绕过前面的石头，再点漫步')}
   } else {
+   if(v||h||key('ArrowLeft')||key('ArrowRight'))posed=false
    targetYaw+=(key('ArrowLeft')-key('ArrowRight'))*dt*1.64
    if(v||h){
     const speed=(key('ShiftLeft')||key('ShiftRight')?4.52:2.72)*dt/Math.max(1,Math.hypot(v,h))
@@ -239,7 +254,8 @@ export function pilot(env){
    const value=typeof focus.label==='function'?focus.label():focus.label
    use.hidden=!value;use.textContent=(mobile?'':'E　')+value
   }else if(!use.hidden)use.hidden=true
-  const landmark=state.view==='postcard'&&step<11?'画中花径':labels.find(v=>v[1]>distance)?.[0]||'玻璃花房'
+  const lane=p.x< -9.5&&env.manorSpur(p.x,p.z)<1.75
+  const landmark=lane?(p.z< -17?'白石庄园':'画中花径'):labels.find(v=>v[1]>distance)?.[0]||'玻璃花房'
   if(landmark!==label){label=landmark;where.textContent=label}
   if(touchTime&&performance.now()-touchTime>5900)document.body.classList.add('quiet')
   state.x=p.x.toFixed(2);state.z=p.z.toFixed(2);state.yaw=p.yaw.toFixed(3);state.route=distance.toFixed(1)

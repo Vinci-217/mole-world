@@ -254,7 +254,9 @@ function sweep(env){
      sparkle=.74+.52*abs(dot(N,ray))+.24*quill.x;
     }
     gl_Position=projectionMatrix*mv;
-    vec3 paint=drift.w<.19?vec3(1.,.53,.06):drift.w<.53?vec3(.42,.33,1.):vec3(1.,.92,.74);
+    vec3 oldPaint=drift.w<.19?vec3(1.,.53,.06):drift.w<.53?vec3(.42,.33,1.):vec3(1.,.92,.74);
+    vec3 clearPaint=drift.w<.21?vec3(1.,.69,.49):drift.w<.55?vec3(.95,.74,.86):vec3(1.,.94,.79);
+    vec3 paint=mix(clearPaint,oldPaint,dreamAmount);
     paint=mix(paint,vec3(1.,.94,.77),fluff);
     ink=vec4(paint*sparkle*(.153+.98*sunFlux),alpha*(.79+.21*sunFlux));
    }
@@ -317,7 +319,10 @@ function motes(env){
     gl_Position=projectionMatrix*projected;
     float pulseLight=.43+.57*smoothstep(-.64,.9,sin(t*.79+w*6.3));
     float bright=pow(sat(dot(normalize(p),sunDir)),3.);
-    glow=strength*pulseLight*(.28+phase.y*.84+bright*.56+moonFlux*.46);
+    // In clear daylight the air stays still and readable. Only a
+    // few pollen heads catch sun; the dedicated dream has its own motes.
+    glow=strength*pulseLight*(.10+phase.y*.48+bright*.66+moonFlux*.46)
+      *mix(.53,1.,max(dreamAmount,moonFlux));
     flake=step(.95,phase.y);
     gl_PointSize=clamp(pixel*(.042+phase.z*.074+.098*moonFlux+.048*flake)/max(2.,d),1.65,33.);
    }`,
