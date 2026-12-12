@@ -6,8 +6,8 @@ import {air,outColor} from './common.js'
 function gravelTile(T){
  const n=256,size=n*n,h=new Float32Array(size),tone=new Float32Array(size),edge=new Float32Array(size)
  const rand=random(301779)
- for(let k=0;k<1450;k++){
-  const ox=rand()*n,oy=rand()*n,rad=(.72+Math.pow(rand(),1.9)*4.6),a=rand()*6.283,cs=Math.cos(a),sn=Math.sin(a)
+ for(let k=0;k<990;k++){
+  const ox=rand()*n,oy=rand()*n,rad=(.64+Math.pow(rand(),1.78)*3.82),a=rand()*6.283,cs=Math.cos(a),sn=Math.sin(a)
   const ry=rad*(.52+.47*rand()),w=rand(),height=.12+.71*rand(),jag=.07+.09*rand()
   for(let y=Math.floor(oy-rad-1);y<=oy+rad+1;y++)for(let x=Math.floor(ox-rad-1);x<=ox+rad+1;x++){
    const u=(x-ox)*cs+(y-oy)*sn,v=(y-oy)*cs-(x-ox)*sn
@@ -24,6 +24,34 @@ function gravelTile(T){
  const tex=new T.DataTexture(packed,n,n,T.RGBAFormat)
  tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.minFilter=T.LinearMipmapLinearFilter
  tex.magFilter=T.LinearFilter;tex.generateMipmaps=true;tex.needsUpdate=true
+ return tex
+}
+
+// Bake contact from the actual uneven toes of all the flags instead of a
+// blurry dot under each centre. The compact 45 × 90 m atlas covers only
+// the routes (4.4 cm/texel), independently of the soft shadows of trees.
+// Max blend keeps a tight corner between three stones from turning black.
+function pavingContact({T,mobile,pathImprints=[]}){
+ const w=mobile?640:1024,h=2*w,s=w/45,bytes=new Uint8Array(w*h)
+ for(const loop of pathImprints)for(let i=0;i<loop.length;i++){
+  const a=loop[i],b=loop[(i+1)%loop.length]
+  const x0=a[0],z0=a[2],dx=b[0]-x0,dz=b[2]-z0,inv=1/(dx*dx+dz*dz+1e-9)
+  const x1=Math.max(0,Math.floor((Math.min(x0,b[0])+26-.155)*s))
+  const x2=Math.min(w-1,Math.ceil((Math.max(x0,b[0])+26+.155)*s))
+  const z1=Math.max(0,Math.floor((Math.min(z0,b[2])+50-.155)*s))
+  const z2=Math.min(h-1,Math.ceil((Math.max(z0,b[2])+50+.155)*s))
+  for(let z=z1;z<=z2;z++)for(let x=x1;x<=x2;x++){
+   const u=(x+.5)/s-26-x0,v=(z+.5)/s-50-z0,t=clamp((u*dx+v*dz)*inv)
+   const d2=(u-dx*t)**2+(v-dz*t)**2
+   if(d2>.024)continue
+   const weight=188*Math.exp(-d2*980)+63*Math.exp(-d2*252)
+   const j=x+z*w
+   bytes[j]=Math.max(bytes[j],weight)
+  }
+ }
+ const tex=new T.DataTexture(bytes,w,h,T.RedFormat)
+ tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipmapLinearFilter
+ tex.generateMipmaps=true;tex.needsUpdate=true
  return tex
 }
 
@@ -93,9 +121,27 @@ vec3 garden(vec3 c,vec3 p,float oc){
  return horizon(ink,p);
 }
 `
+const gridCount=mobile=>Math.ceil(51/(mobile?.475:.34))
+// The analytic hill and its drawn triangles can differ by several cm on
+// a convex bank. Sample exactly the same diagonal as the foreground mesh.
+// Heights are cached only while the path is being built.
+export function pavingFloor({land,mobile}){
+ const step=51/gridCount(mobile),heights=new Map()
+ function corner(i,j){
+  const id=i+j*1024
+  if(!heights.has(id))heights.set(id,land(i*step,j*step)-.005)
+  return heights.get(id)
+ }
+ return (x,z)=>{
+  const a=x/step,b=z/step,i=Math.floor(a),j=Math.floor(b),u=a-i,v=b-j
+  const A=corner(i+1,j),B=corner(i,j+1)
+  return u+v<=1?(1-u-v)*corner(i,j)+u*A+v*B:
+   (u+v-1)*corner(i+1,j+1)+(1-v)*A+(1-u)*B
+ }
+}
 export function init(env) {
  const {T,scene,land,edge,trail,frame,mobile}=env
- const step=mobile?.475:.34,n=Math.ceil(51/step)
+ const step=mobile?.475:.34,n=gridCount(mobile)
  const half=Array.from({length:n+1},(_,i)=>i*51/n)
  // Uniform near the visitor and progressively coarser outside the walking area.
  for(let x=51,dx=step;x<145;){dx=Math.min(dx*1.062,4.6);x+=dx;half.push(x)}
@@ -108,7 +154,7 @@ export function init(env) {
   const d=edge(x,z),height=land(x,z)
   pos[k]=x;pos[k+1]=height-.005;pos[k+2]=z
   const within=Math.abs(x)<24&&z>-58&&z<49
-  attr[k]=within?Math.min(6,trail(x,z),1.65*manorSpur(x,z)):6
+  attr[k]=within?Math.min(6,trail(x,z),1.315*manorSpur(x,z)):6
   attr[k+1]=clamp(d,-4,8)
   const valley=(land(x-.97,z)+land(x+.97,z)+land(x,z+.97)+land(x,z-.97))*.25-height
   const under=Math.exp(-((x+9)*(x+9))*.22)*smooth(10,7,Math.abs(z))
@@ -125,7 +171,7 @@ export function init(env) {
  const mat=new T.ShaderMaterial({
   lights:true,fog:true,uniforms:{
    ...T.UniformsUtils.merge([T.UniformsLib.lights,T.UniformsLib.fog]),...frame,
-   pathGravel:{value:gravelTile(T)},shadowPaper:{value:paperShadow(env)}
+   pathGravel:{value:gravelTile(T)},pavingPrint:{value:pavingContact(env)},shadowPaper:{value:paperShadow(env)}
   },
   vertexShader:`
    #include <common>
@@ -152,7 +198,7 @@ export function init(env) {
    ${gardenPaint}
    varying vec3 W,bed;
    varying float L,up;
-   uniform sampler2D pathGravel;
+   uniform sampler2D pathGravel,pavingPrint;
    void main(){
     vec2 p=W.xz;
     // The actual three frequencies, side light, dry brush and soft path
@@ -161,20 +207,35 @@ export function init(env) {
     vec3 grass=mix(vec3(.08,.39,.22),vec3(.76,.92,.28),smoothstep(.13,.88,n));
     vec3 dirt=mix(vec3(.60,.39,.23),vec3(1.,.83,.56),n);
     float d=bed.x*.754;
-    float margin=smoothstep(.48,1.13,d+n*.59-.26);
     float distanceToEye=length(W-cameraPosition);
-    float focus=1.-smoothstep(8.,26.,distanceToEye);
+    float footprint=length(fwidth(p));
+    float focus=(1.-smoothstep(8.,26.,distanceToEye))*(1.-smoothstep(.021,.104,footprint));
+    float fineFocus=focus*(1.-smoothstep(.006,.033,footprint));
+    // A worn centre, a belt of loose sand and grass growing in at the sides.
+    float wash=meadowNoise(twirl*p*1.94);
+    float scuff=meadowNoise(p*8.3);
+    float contact=texture2D(pavingPrint,(p+vec2(26.,50.))/vec2(45.,90.)).r;
+    float rim=d+(n-.46)*.525+(wash-.5)*.217+focus*(scuff-.5)*.151;
+    float margin=smoothstep(.505,1.093,rim);
+    float sand=smoothstep(.16,.69,rim+.15*(scuff-.5))*(1.-margin);
+    dirt=mix(dirt,vec3(.89,.73,.516),.28+.21*wash);
+    dirt=mix(dirt,vec3(.845,.717,.453),.46*sand);
+    dirt*=.914+.117*wash+.057*(scuff-.5)*focus;
     // Cool mint in gullies, celery in full light. Avoid acid-yellow peaks.
     float fold=rough(twirl*p*vec2(.096,.27));
     grass=mix(grass,vec3(.28,.641,.475),.213+.17*(1.-fold));
     grass*=mix(vec3(.83,.88,1.08),vec3(1.11,1.05,.97),smoothstep(.22,.76,fold));
-    vec3 gravel=texture2D(pathGravel,p*.44).rgb;
-    float pebble=smoothstep(.035,.25,gravel.r);
-    dirt*=1.-.127*gravel.b*(1.-pebble)*focus;
-    dirt=mix(dirt,mix(vec3(.56,.44,.33),vec3(.98,.88,.68),gravel.g),pebble*focus*.68);
+    vec3 gravel=texture2D(pathGravel,twirl*p*.485).rgb;
+    float pebble=smoothstep(.042,.28,gravel.r);
+    float loose=focus*(.38+.62*smoothstep(.2,.81,scuff));
+    dirt*=1.-.128*gravel.b*(1.-pebble)*loose;
+    dirt=mix(dirt,mix(vec3(.49,.39,.29),vec3(.99,.876,.675),gravel.g),pebble*loose*.56);
     vec3 c=mix(dirt,grass,margin);
-    float paper=.89+.14*meadowNoise(p*27.)+.05*meadowNoise(p*80.);
-    c*=mix(1.,L,.78)*mix(.985,paper,focus);
+    // Mip-filtered grit disappears before the longer sand strokes. A cool
+    // half tone runs immediately against the buried edges of each stone.
+    float paper=.986+.108*(meadowNoise(p*24.)-.5)*focus+.081*(dn(p*76.).a-.5)*fineFocus;
+    c*=mix(1.,L,.78)*paper;
+    c*=mix(vec3(1.),vec3(.608,.632,.71),contact);
     float slick=1.-smoothstep(.08,.88,bed.y+.61*(n-.5));
     float rock=1.-smoothstep(.55,.805,up+.22*(n-.5));
     c=mix(c,mix(vec3(.235,.335,.32),vec3(.687,.604,.46),n),max(rock,.93*slick));

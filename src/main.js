@@ -32,6 +32,61 @@ function fail(text){
  $('boot').querySelector('small').textContent=text
  $('boot').querySelector('button').onclick=()=>location.reload()
 }
+// The stock soft PCF filter compares sixteen depths to the same point.
+// In grazing light that hatches the bridge and the steep sunward steps.
+// Keep the 4x4 footprint, but compare against the actual receiving plane:
+// close contacts get a narrow edge and distant branches the full filter.
+function gardenShadow(chunks){
+ // Rails, leaf cards and the underside of the eaves are double sided.
+ // Bias them towards the light even if their authored winding is reversed.
+ chunks.shadowmap_vertex=chunks.shadowmap_vertex.replace(
+  'shadowWorldNormal * directionalLightShadows[ i ].shadowNormalBias',
+  'shadowWorldNormal * directionalLightShadows[ i ].shadowNormalBias * ((mat3(directionalShadowMatrix[ i ])*shadowWorldNormal).z > 0. ? -1. : 1.)')
+ const frag=chunks.shadowmap_pars_fragment
+ const start=frag.indexOf('#elif defined( SHADOWMAP_TYPE_PCF_SOFT )')
+ const end=frag.indexOf('#elif defined( SHADOWMAP_TYPE_VSM )',start)
+ let filter=frag
+ if(start>=0 && end>start){
+  filter=frag.slice(0,start)+`
+   #elif defined( SHADOWMAP_TYPE_PCF_SOFT )
+    vec2 pix=shadowCoord.xy*shadowMapSize-.5;
+    vec2 pitch=fract(pix);
+    vec2 darkness=vec2(0.),mass=vec2(0.);
+    float gap=0.;
+    for(int j=-1;j<=2;j++)for(int k=-1;k<=2;k++){
+     vec2 delta=vec2(k,j)-pitch;
+     vec2 nearW=max(vec2(0.),vec2(1.29)-abs(delta));
+     vec2 farW=clamp(vec2(2.)-abs(delta),vec2(0.),vec2(1.));
+     vec2 w=vec2(nearW.x*nearW.y,farW.x*farW.y);
+     vec2 uv=(pix+delta+.5)/shadowMapSize;
+     float z=unpackRGBAToDepth(texture2D(shadowMap,uv));
+     float difference=shadowCoord.z+dot(delta,tilt)-z;
+     float blocked=smoothstep(-.000028,.000045,difference);
+     darkness+=blocked*w;
+     mass+=w;
+     gap+=w.y*clamp(difference,0.,.016);
+    }
+    vec2 penumbra=darkness/mass;
+    float width=smoothstep(.00052,.0088,gap/max(.03,darkness.y));
+    shadow=1.-mix(penumbra.x,penumbra.y,width);
+   `+frag.slice(end)
+  // Derivatives are evaluated before branching at the map perimeter.
+  filter=filter.replace('shadowCoord.z += shadowBias;',`
+   shadowCoord.z += shadowBias;
+   #if defined( SHADOWMAP_TYPE_PCF_SOFT )
+    vec3 q=vec3(shadowCoord.xy*shadowMapSize,shadowCoord.z);
+    vec3 ax=dFdx(q),ay=dFdy(q);
+    float det=ax.x*ay.y-ax.y*ay.x;
+    vec2 grad=vec2(ax.z*ay.y-ay.z*ax.y,ay.z*ax.x-ax.z*ay.x);
+    vec2 tilt=clamp(grad/(abs(det)>.0000001?det:1.),vec2(-.0012),vec2(.0012));
+   #endif`)
+ }
+ // Fade only the outer margin of the moving atlas, not nearby geometry.
+ chunks.shadowmap_pars_fragment=filter.replace(
+  'return mix( 1.0, shadow, shadowIntensity );',
+  'vec2 rimUV=min(shadowCoord.xy,vec2(1.0)-shadowCoord.xy);\n'+
+  'return mix(1.0,shadow,shadowIntensity*smoothstep(.002,.11,min(rimUV.x,rimUV.y)));')
+}
 function start(){
  let renderer
  try{renderer=new T.WebGLRenderer({canvas,antialias:!mobile,alpha:false,powerPreference:'high-performance'})}
@@ -39,13 +94,7 @@ function start(){
  grade(T,renderer)
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
  renderer.shadowMap.autoUpdate=false
- // Night and daylight share a compact, moving directional shadow atlas. Fade
- // only its last 10% so the map cannot cut a hard edge across the bridge.
- const chunks=T.ShaderChunk
- chunks.shadowmap_pars_fragment=chunks.shadowmap_pars_fragment.replace(
-  'return mix( 1.0, shadow, shadowIntensity );',
-  'vec2 rimUV=min(shadowCoord.xy,vec2(1.0)-shadowCoord.xy);\n'+
-  'return mix(1.0,shadow,shadowIntensity*smoothstep(.002,.11,min(rimUV.x,rimUV.y)));')
+ gardenShadow(T.ShaderChunk)
  const scene=new T.Scene()
  const camera=new T.PerspectiveCamera(58,1,.062,1100)
  const sunLight=new T.DirectionalLight(0xffe8bc,3.75),skyLight=new T.HemisphereLight(0xcce4ff,0xaf956b,1.5)
@@ -54,7 +103,8 @@ function start(){
  Object.assign(sunLight.shadow.camera,{left:-side,right:side,top:side,bottom:-side,near:1,far:165})
  sunLight.shadow.camera.updateProjectionMatrix()
  sunLight.castShadow=true;sunLight.shadow.mapSize.setScalar(mobile?1024:2048)
- sunLight.shadow.bias=-.000124;sunLight.shadow.normalBias=.022
+ sunLight.shadow.bias=mobile?-.000086:-.000057
+ sunLight.shadow.normalBias=mobile?.010:.006
  scene.fog=new T.FogExp2(0xa2c7ee,.00375)
  const light={sun:1,night:0,phase:.68,dir:new T.Vector3(),color:new T.Color(),fog:new T.Color(),sky:new T.Color(),wind:.65}
  const player={x:0,z:38,pitch:-.175,yaw:.13,y:12,eye:1.67}
@@ -91,11 +141,21 @@ function start(){
  const update=[atmosphere,village,passage,blossomArch,canopy,fauna,botany,terrain,airborne,music,enchantment,shoreFlowers,river].map(f=>f(env)).filter(f=>typeof f==='function')
  const focus=new T.Vector3(Infinity,Infinity,Infinity),sun=new T.Vector3()
  const center=new T.Vector3(),fwd=new T.Vector3()
+ const across=new T.Vector3(),uphill=new T.Vector3()
+ const texel=2*side/sunLight.shadow.mapSize.x
  function shadow(){
   camera.getWorldDirection(fwd)
   center.set(player.x+fwd.x*11,player.y*.67,player.z+fwd.z*11)
   if(focus.distanceToSquared(center)<49&&sun.distanceToSquared(light.dir)<.000085)return
   focus.copy(center);sun.copy(light.dir)
+  // Keep the projected grid fixed to the valley as the atlas follows
+  // the walker. Recentring then moves the map by whole texels only.
+  across.set(sun.z,0,-sun.x).normalize()
+  uphill.crossVectors(sun,across)
+  for(const axis of [across,uphill]){
+   const u=focus.dot(axis)
+   focus.addScaledVector(axis,Math.round(u/texel)*texel-u)
+  }
   sunLight.target.position.copy(focus)
   sunLight.position.copy(focus).addScaledVector(sun,74)
   renderer.shadowMap.needsUpdate=true

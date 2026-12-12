@@ -1,8 +1,20 @@
-# 神秘花海 · 晴岚
+# 神秘花海 · 石径与光
+
+[打开独立预览](https://vinci-217.github.io/mole-world/previews/mole-stone-light/) · [返回《晴岚》](https://vinci-217.github.io/mole-world/previews/mole-bloom/)
+
+从同一位置看两版：先比较拱门前的铺石与花影，再沿花径看庄园墙面和树荫，最后在溪边看桥洞与水面。拖动画面向下看，能近看石缝和草地的交界。
+
+| 晴昼机位 | 石径与光 | 晴岚 |
+| --- | --- | --- |
+| 蔷薇拱门 | [新预览](https://vinci-217.github.io/mole-world/previews/mole-stone-light/?time=day#gate) | [对照](https://vinci-217.github.io/mole-world/previews/mole-bloom/?time=day#gate) |
+| 画中花径 | [新预览](https://vinci-217.github.io/mole-world/previews/mole-stone-light/?time=day#postcard) | [对照](https://vinci-217.github.io/mole-world/previews/mole-bloom/?time=day#postcard) |
+| 溪畔 | [新预览](https://vinci-217.github.io/mole-world/previews/mole-stone-light/?time=day#stream) | [对照](https://vinci-217.github.io/mole-world/previews/mole-bloom/?time=day#stream) |
+
+## 漫游路线
 
 以[上午首版](https://vinci-217.github.io/mole-world/previews/mole-first/)的植被造型和地表画法为基础，在欧式花谷中重新布置。默认使用晴昼，可切换萤暮。沿蔷薇拱门往坡下走，穿过石拱桥，再绕到庄园和玻璃花房。一条约 127 米的小径串起十一个机位，另有一条砾石岔路通向庄园正门前。也可以离开小径自由走。默认从画中花径出发；按 R 回拱门，再按 G 可走完全程。
 
-[进入晴岚](https://vinci-217.github.io/mole-world/previews/mole-bloom/#postcard) · [庄园正面](https://vinci-217.github.io/mole-world/previews/mole-bloom/?v=bloom&time=day#manor) · [上一版《花影绘卷》](https://vinci-217.github.io/mole-world/previews/mole-painted/)
+[白石庄园](https://vinci-217.github.io/mole-world/previews/mole-stone-light/?time=day#manor) · [清晨花径](https://vinci-217.github.io/mole-world/previews/mole-stone-light/?time=morning#postcard) · [落日花坡](https://vinci-217.github.io/mole-world/previews/mole-stone-light/?time=gold#slope)
 
 ## 操作
 
@@ -15,7 +27,7 @@
 
 普通时段仍可切回，只有“萤暮”使用幻境特效。靠近金铃藤门，金绿光线沿藤蔓逐段亮起；走到桥边，溪面出现随流纹折射的萤潮；进入玻璃圆亭，可以从四周看悬浮的星图和黄铜天球仪。脚步亮纹留在地面后淡去。减少动态效果的系统设置会关闭脚步亮纹并减弱旋转。
 
-[藤门](https://vinci-217.github.io/mole-world/previews/mole-bloom/?v=bloom&time=dream#vine) · [溪边](https://vinci-217.github.io/mole-world/previews/mole-bloom/?v=bloom&time=dream#stream) · [玻璃圆亭](https://vinci-217.github.io/mole-world/previews/mole-bloom/?v=bloom&time=dream#end)
+[藤门](https://vinci-217.github.io/mole-world/previews/mole-stone-light/?time=dream#vine) · [溪边](https://vinci-217.github.io/mole-world/previews/mole-stone-light/?time=dream#stream) · [玻璃圆亭](https://vinci-217.github.io/mole-world/previews/mole-stone-light/?time=dream#end)
 
 ## 美术验收
 

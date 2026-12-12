@@ -14,11 +14,14 @@ export function studio(env){
   zenith:{value:skyLight.color},earth:{value:skyLight.groundColor},dreamAmount:{value:0},
   lum:{value:new T.Vector2(0,0)},brightDay:{value:0}
  }
- const tmp=new T.Color(),dayKey=new T.Vector3()
- // Soft, unshadowed light reflected from the limestone court. The cool
- // hemisphere handles skylight; this bounce reads on walls, not flat grass.
- const courtyard=new T.DirectionalLight(0xfff1db,0)
- courtyard.position.set(-.42,.08,.91)
+ const tmp=new T.Color()
+ // A low beam passes the birches over the eastern bank, then grazes the
+ // path, recessed windows and eaves. Keep one key for the sky, the water,
+ // the plant pigments and the shadow map. Only a faint warm return comes
+ // from the limestone on the opposite bank.
+ const dayKey=new T.Vector3(.854,.377,.371).normalize()
+ const courtyard=new T.DirectionalLight(0xffefe0,0)
+ courtyard.position.set(-.74,.075,.66)
  scene.add(courtyard)
 
  const moonDir=env.moonDir=new T.Vector3(.018,.273,-.962).normalize()
@@ -41,21 +44,23 @@ export function studio(env){
   // The amber light stays on the facade while the moon rises behind it.
   // Slow clock drift cannot accidentally carry this key over to the far bank.
   dir.lerp(west,spell).normalize()
-  // Short shadows to the west, longer to the south. Keep every direct
-  // reflection registered to the visible disk, including the river mirror.
+  // Hold the sun on this bearing throughout the daylight plateau: the
+  // shadow atlas is cached between walks, while the leaves still move.
   const bright=frame.brightDay.value=dawn(.405,.920,solar)*(1-spell)
-  const az=.078+3.2*(phase-.468),rise=.315-.17*(1-solar)
-  const radial=Math.sqrt(1-rise*rise)
-  dayKey.set(Math.sin(az)*radial,rise,-Math.cos(az)*radial)
   dir.lerp(dayKey,bright).normalize()
-  courtyard.intensity=bright*1.31
-  sunLight.shadow.intensity=1-.396*bright
+  courtyard.intensity=bright*.14
+  sunLight.shadow.intensity=1-.094*bright
   light.phase=phase;light.sun=1-night;light.night=night;light.wind=.57+Math.sin(time*.31)*.12+.1*Math.sin(time*.76)
   blend(light.fog,0xa4ddff,0xf5b798,0x324c85,e,night)
   blend(light.color,0xffefd2,0xffc17b,0x96caff,e,night)
   blend(light.sky,0x096fdd,0x3871d1,0x081843,e,night)
   blend(skyLight.color,0xb0d7ff,0xa6c7ff,0x88baff,e,night)
   blend(skyLight.groundColor,0xd3b79f,0xba8496,0x68547d,e,night)
+  // Cool fill on the unlit side of warm limestone, not grey ambient
+  // light baked into every stone. No additional lift in the tone mapper.
+  skyLight.color.lerp(tmp.set(0xb7daff),bright)
+  skyLight.groundColor.lerp(tmp.set(0xb6aec2),bright)
+  light.color.lerp(tmp.set(0xffefdb),bright)
   light.fog.lerp(tmp.set(0x85a8df),spell)
   light.sky.lerp(tmp.set(0x123f8b),spell)
   light.color.lerp(tmp.set(0xffd398),spell)
@@ -64,8 +69,8 @@ export function studio(env){
   sunLight.color.copy(light.color)
   const key=3.49+1.12*e-night*(2.62+1.12*e)
   const fill=1.37-.10*e-night*.67
-  sunLight.intensity=key+(3.56-key)*spell+.97*bright
-  skyLight.intensity=fill+(1.31-fill)*spell+.23*bright
+  sunLight.intensity=key+(3.56-key)*spell-.10*bright
+  skyLight.intensity=fill+(1.31-fill)*spell+.24*bright
   scene.fog.color.copy(light.fog)
   scene.fog.density=.00165+e*.00027+night*.00092
   renderer.toneMappingExposure=1.064+.095*night+.073*e-.019*spell+.015*bright

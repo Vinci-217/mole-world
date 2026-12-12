@@ -186,11 +186,15 @@ function firmament(env){
     float brightness=1./(1.+sqr(radiusSun*23.));
     vec3 solar=vec3(.13,.848,1.028)*brightness;
     solar+=vec3(1.,.988,.867)*3.61/(1.+sqr(radiusSun*57.));
-    vec2 delta=vec2(offset.x,offset.y+.048*offset.x);
+    // Resolve diffraction in the sun's own tangent plane. Projecting
+    // against world XY alone drew a second cross on the opposite sky.
+    vec3 solarRight=normalize(vec3(-sunDir.z,0.,sunDir.x));
+    vec2 delta=vec2(dot(offset,solarRight),dot(offset,cross(solarRight,sunDir)));
+    delta.y+=.048*delta.x;
     float streak=exp(-abs(delta.y)*410.-sqr(delta.x*8.4));
     streak+=.32*exp(-abs(delta.x+.12*delta.y)*420.-sqr(delta.y*12.));
     streak+=.38*exp(-abs(delta.x-delta.y)*357.-sqr(delta.y*19.));
-    solar+=streak*vec3(.587,.653,.653);
+    solar+=streak*smoothstep(.86,.97,facing)*vec3(.587,.653,.653);
     glow=mix(glow,solar,brightDay);
     vec2 starUV=vec2(a,asin(clamp(d.y,-1.,1.)))*136.;
     vec2 key=floor(starUV);

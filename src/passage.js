@@ -1,6 +1,7 @@
 // Cut limestone, slate roofs and ornamental ironwork.
 // All distances are in metres, and all geometry (including the carvings) is
 // built here. The keystone curve is the same curve the player walks on.
+import { pavingFloor } from './terrain.js'
 import { estate } from './manor.js'
 import { clamp,mix,random,spurPosts } from './layout.js'
 const {sin,cos,PI,pow,sqrt,abs,max,min,hypot,floor}=Math, TAU=PI*2
@@ -14,7 +15,7 @@ const unit=p=>scale(p,1/(hypot(...p)||1))
 const cross=(p,q)=>[p[1]*q[2]-p[2]*q[1],p[2]*q[0]-p[0]*q[2],p[0]*q[1]-p[1]*q[0]]
 const seq=(n,f)=>Array.from({length:n},(_,i)=>f(i,n===1?0:i/(n-1)))
 const datum=(x,y,z)=>(u,v,w)=>[x+u,y+v,z+w]
-const ROCK=0,CEDAR=1,BRASS=2,PLANT=3,GLOW=4,WALL=6,SLATE=7,PANE=8
+const ROCK=0,CEDAR=1,BRASS=2,PLANT=3,GLOW=4,WALL=6,SLATE=7,PANE=8,PAVER=9
 
 // Periodic, hand-built material plate. R: cloudy stone colour; G: pore relief;
 // B: iron fissures; A: the loaded/dry strokes along the fibres of the wood.
@@ -199,6 +200,28 @@ function masonry(T,clock,dusk){
     diffuseColor.rgb+=vec3(.067,.122,.132)*bevel*smoothstep(.24,.62,stone.g+shift*.58);
     relief=.007*(1.-d.y-.63*lip)*sharp+.0013*stone.r;
     shine=.145;
+   }else if(materialID>8.5){
+    // Sedimentary washes follow each individual pebble; the moss retreats
+    // from the foot-worn middle. Work in world metres, including on slopes.
+    vec2 st=mat2(.863,.505,-.505,.863)*pRock.xz+vec2(.62,3.4)*pFinish.w;
+    vec4 a=texture2D(pPlate,st*.735);
+    vec4 b=mineral(pRock*vec3(1.26,1.57,1.43)+pFinish.w,planeWeights);
+    float closeUp=1.-smoothstep(.012,.065,length(fwidth(pRock.xz)));
+    float flank=smoothstep(.56,1.,pFinish.z);
+    float wash=.61*(a.r-.5)+.34*(b.r-.5)+.11*(a.g-.5)*closeUp;
+    float chalk=smoothstep(-.027,.084,wash);
+    vec3 lime=diffuseColor.rgb*mix(vec3(.84,.85,.93),vec3(1.125,1.094,1.038),chalk);
+    float pore=closeUp*(b.g-.5);
+    float seam=closeUp*(.64*a.b+.36*b.b)*smoothstep(.18,.56,a.g);
+    lime*=1.+.235*wash+.146*pore-.151*seam;
+    float lichen=smoothstep(.68,.774,.46*b.r+.28*a.g+.26*b.g+.235*pFinish.y);
+    lichen*=flank*smoothstep(.14,.56,pFinish.y)*(.58+.42*closeUp);
+    lime=mix(lime,vec3(.235,.299,.102)*(1.+wash),.59*lichen);
+    // A broken accent on the worn chamfer, not a specular plastic rim.
+    float lip=(1.-smoothstep(.028,.095,abs(pFinish.z-.829)))*smoothstep(.42,.67,b.g);
+    diffuseColor.rgb=lime*(1.+.19*lip*closeUp);
+    relief=.0044*(wash+.11*pore-.145*seam+.096*lichen);
+    shine=.024;
    }else if(materialID>7.5){
     // Parallax in the warm rooms behind the leaded windows; the reflection
     // moves with the observer rather than being printed on each pane.
@@ -239,7 +262,7 @@ function masonry(T,clock,dusk){
    totalEmissiveRadiance+=vec3(.79,.35,.083)*diffuseColor.rgb*bounce;
    if(materialID>.5&&materialID<1.5)roughnessFactor=.72;
    if(materialID>1.5&&materialID<2.5)roughnessFactor=.37+.33*weather;
-   if(materialID>6.5)roughnessFactor=materialID>7.5?.26:.79;
+   if(materialID>6.5)roughnessFactor=materialID>8.5?.91:(materialID>7.5?.26:.79);
   `).replace('#include <metalnessmap_fragment>',`
    #include <metalnessmap_fragment>
    if(materialID>1.5&&materialID<2.5)metalnessFactor=.28-.24*weather;
@@ -263,14 +286,15 @@ function masonry(T,clock,dusk){
    reflectedLight.indirectSpecular*=shine*.62;
   `)
  }
- mat.customProgramCacheKey=()=> 'estate-limewash-07'
+ mat.customProgramCacheKey=()=> 'estate-limewash-08'
  mat.addEventListener('dispose',()=>grain.dispose())
  return mat
 }
 
 export function init(env){
  const {T,scene,block,ground,bridgeY,shade,mobile,reduced}=env
- const rand=random(39681), f=(a,b)=>mix(a,b,rand()), pick=a=>a[floor(rand()*a.length)]
+ let rand=random(39681)
+ const f=(a,b)=>mix(a,b,rand()), pick=a=>a[floor(rand()*a.length)]
  const colors=new Map(), tint=c=>{
   if(!colors.has(c))colors.set(c,new T.Color(c).toArray())
   return colors.get(c)
@@ -680,72 +704,140 @@ export function init(env){
  }
  flush('涟漪桥 · 灯座与石栏')
 
- // Shards in the trail are pitched WITH the actual ground. There is no
- // second invisible walking mesh and no staircase protruding over the crest.
- const palette=[0xbfad97,0xb59075,0xb9a588,0xd3ba90,0xc1ae9e,0x998c83,0xa69f87]
- function paver(s,d,w,h,size=1,station=env.at(s),rng=f,rounding=0){
-  const {x,z,dx,dz}=station,ox=x-dz*d,oz=z+dx*d
-  if(abs(oz)<9.24 || env.wet(ox,oz))return
-  const theta=rng(-.15,.15),e=rng(.18,.47)+rounding,n=size<.7?7:11
-  const corners=seq(n,i=>{
-   const a=(i+rng(-.34,.34))*TAU/n,k=rng(.79,1.085)
-   const u=w*.5*Math.sign(cos(a))*pow(abs(cos(a)),e)*k
-   const v=h*.5*Math.sign(sin(a))*pow(abs(sin(a)),e)*k
-   const p=u*cos(theta)-v*sin(theta),q=u*sin(theta)+v*cos(theta)
-   return [-dz*p-dx*q,dx*p-dz*q,rng(-1,1)]
+ // The cut faces of the meadow path are not bridge masonry. Preserve the
+ // first path's warm, scattered three-abreast rhythm, at the scale of a foot.
+ // Layout, erosion and loose chips have separate seeds, so a change of bevel
+ // or a mobile LOD cannot replant the garden or alter the next stone.
+ const imprints=env.pathImprints=[],placed=[],floorY=pavingFloor(env)
+ const sandstonePath=[0xcaaa80,0xccac85,0xd7bc96,0xbca587,0xc2a18a,0xd6bd94,0xb9b09b,0xbf966d]
+ const chipPath=[0x976943,0xbb8a5f,0xdebb88,0xdfc9a2,0xcdab7b]
+ const grit=random(742091), loose=(a,b)=>mix(a,b,grit())
+ const bySize=(q,a,b,len)=>hypot(q.rx*(q.ux*a+q.uz*b),q.rz*(q.ux*b-q.uz*a))/len
+ function paver(x,z,dx,dz,w,h,theta,seed,verge=0,chip=false){
+  if(abs(z)<9.28||env.wet(x,z))return
+  const rand=random(seed),r=(a,b)=>mix(a,b,rand())
+  const ux=-dz*cos(theta)-dx*sin(theta),uz=dx*cos(theta)-dz*sin(theta)
+  const o={x,z,ux,uz,rx:w*.5,rz:h*.5}
+  // Test oblique neighbours as ellipses, not squares. Trim the new stone
+  // against its neighbour; let a few of the gaps stay completely unpaved.
+  let fit=1
+  for(const q of placed){
+   const a=x-q.x,b=z-q.z,dd=a*a+b*b
+   if(dd>1.24)continue
+   const len=sqrt(dd)
+   if(len<.014)return
+   fit=min(fit,(len-bySize(q,a,b,len)-.013)/bySize(o,a,b,len))
+   if(fit<(chip?.81:.68))return
+  }
+  o.rx*=fit;o.rz*=fit
+  if(!chip)placed.push(o)
+  const {rx,rz}=o,colour=chip?chipPath:sandstonePath
+  const style=set(colour[floor(rand()*colour.length)],PAVER,verge*.68+r(.04,.3))
+  const rise=chip?r(.37,.64)*min(rx,rz):r(.038,.073)*min(1,min(rx,rz)*6)
+  const power=chip?r(.72,1.02):r(.65,1.03),phase=r(0,TAU),vase=r(0,TAU)
+  const count=chip?6:mobile?11:15
+  const corners=seq(count,i=>{
+   const a=(i+r(-.22,.22))*TAU/count
+   const k=.952+.076*sin(3*a+phase)+.045*cos(5*a+vase)+r(-.051,.054)
+   const u=rx*Math.sign(cos(a))*pow(abs(cos(a)),power)*k
+   const v=rz*Math.sign(sin(a))*pow(abs(sin(a)),power)*k
+   return [ux*u-uz*v,uz*u+ux*v,r(-.095,.072),r(.89,1.1)]
   })
-  const rise=rng(.033,.074)*size,coarse=s>15||size<.85
-  const rows=(coarse?[[1,-.06],[1,.51*rise],[.86,rise]]:[[.98,-.06],[1,rise*.45],[.964,rise*.83],[.889,rise]]).map(([radius,lift])=>corners.map(([u,v,j])=>{
-   const x=ox+radius*u,z=oz+radius*v
-   return [x,ground(x,z)+lift+j*.01,z]
+  // A buried toe, a short chipped shoulder, a worn arris, then a gently
+  // domed crown. The crown interpolates across the local slope rather than
+  // inheriting low-frequency ground wrinkles. No hidden change to walking.
+  const y=floorY(x,z),gx=(floorY(x+.12,z)-floorY(x-.12,z))/.24
+  const gz=(floorY(x,z+.12)-floorY(x,z-.12))/.24
+  const profile=chip?[[1,-.012,.55],[.85,.55*rise,.86],[.59,.84*rise,1]]:
+   [[.96,-.036,.32],[1,.082*rise,.53],[.945,.43*rise,.84],[.832,.77*rise,1.05],[.60,.95*rise,1.015]]
+  const rows=profile.map(([radius,lift],j)=>corners.map(([a,b,wear,chipFactor])=>{
+   const rho=1-(1-radius)*chipFactor,u=a*rho,v=b*rho
+   const base=floorY(x+u,z+v)
+   const surface=j<2?base:mix(base,y+gx*u+gz*v,.57)
+   return [x+u,surface+lift+wear*rise,z+v]
   }))
-  sweep(rows,set(palette[floor(rng(0,palette.length))],ROCK,abs(d)>.88?.123:-.127),coarse?[.48,.78,.99]:[.48,.76,1.06,.97])
-  if(w>.34)shade?.(ox,oz,.31*w+.28,.37)
+  const salt=rand(),last=pos.length/3+(rows.length-1)*count
+  sweep(rows,style,profile.map(row=>row[2]),false,true,(_,j)=>[profile[j][0],salt])
+  const apex=pos.length/3
+  point([x,y+rise*1.054,z],unit([-gx,1,-gz]),style,1,0,salt)
+  for(let i=0;i<count;i++)index.push(apex,last+(i+1)%count,last+i)
+  if(!chip)imprints.push(rows[1])
+  else shade?.(x,z,max(rx,rz)*1.62,.45)
+  return true
  }
- let s=.72
- while(s<env.length){
-  const {z}=env.at(s)
-  if(abs(z)<9.18){s+=.5;continue}
-  const nearWater=abs(z)<11.37
-  if(s<6.25||nearWater||s>env.length-4||rand()<.54){
-   const off=f(-.27,.27),height=f(.46,.83),breadth=f(1.23,1.83)
-   if(rand()<.51||nearWater){
-    const cut=f(.37,.65),l=breadth*cut,r=breadth-l
-    paver(s,off-.5*r,l,height)
-    paver(s+f(-.08,.08),off+.5*l,r,height*f(.73,1.05))
-   }else paver(s,off,breadth,height)
-   if(rand()<.72)paver(s+f(-.25,.25),pick([-1,1])*f(.85,1.13),f(.18,.43),f(.11,.39),.68)
-   s+=height+.093
-  }else s+=f(.74,2.41)
+ function bed(station,rng,spur=false){
+  const {x,z,dx,dz}=station
+  if(abs(z)<9.12)return
+  const move=(a,b)=>mix(a,b,rng())
+  const side=move(-.086,.086),cols=spur&&rng()<.52?2:3
+  const spacing=spur?(cols===2?.545:.438):move(.535,.626)
+  const group=move(-.13,.13)
+  for(let i=0;i<cols;i++){
+   const across=i-(cols-1)*.5
+   const d=side+across*spacing+move(-.075,.075)
+   const run=group*across+move(-.122,.122)
+   if(rng()<(spur?.088:.173))continue
+   paver(x+dx*run-dz*d,z+dz*run+dx*d,dx,dz,spacing*move(.88,1.27),
+     move(.37,.59)*(spur?.88:1),move(-.45,.45),rng()*4294967296,abs(d)/(spur?.625:.88))
+  }
+  // Little ochre offcuts gather in twos or threes on the softer edge of
+  // the track, with only a few between the larger, foot-polished stones.
+  const seam=grit()<.29,sideChip=grit()<.5?-1:1
+  const d=sideChip*(seam?loose(.05,.42):loose(.73,1.11))*(spur?.68:1)
+  const run=loose(-.29,.34),n=grit()<.23?0:1+floor(grit()*4)
+  for(let i=0;i<n;i++){
+   const along=run+loose(-.17,.17),lateral=d+loose(-.154,.154)
+   const width=loose(.036,.145)*(i===0?1:.74)
+   paver(x+dx*along-dz*lateral,z+dz*along+dx*lateral,dx,dz,
+    width,width*loose(.59,.94),loose(-1,1),grit()*4294967296,.12,true)
+  }
  }
- // The spur uses its own sequence: adding a shard cannot move a lamp,
- // a flower box, or a whole run of railings later in the estate generator.
- // Sample the shared control points and project onto the smoothed footway.
- const stoneSeed=random(834012),roll=(a,b)=>mix(a,b,stoneSeed())
- let along=2.02
+ const mainSeed=random(553981),stoneSeed=random(834012)
+ for(let s=.29;s<env.length;s+=mix(.495,.79,mainSeed()))bed(env.at(s),mainSeed)
+ // Use the same stationing and turn-off as the traveller, including the
+ // softened bend. The clusters lead from the creek to the last porch step.
+ let along=1.11
  for(let i=1;i<spurPosts.length;i++){
   const [a,b]=spurPosts[i-1], [u,v]=spurPosts[i]
   const len=hypot(u-a,v-b),dx=(u-a)/len,dz=(v-b)/len
   while(along<len){
    const cx=a+dx*along,cz=b+dz*along
-   const offset=(env.manorSpur(cx+dz*.52,cz-dx*.52)-env.manorSpur(cx-dz*.52,cz+dx*.52))*.5
-   const station={x:cx-dz*offset,z:cz+dx*offset,dx,dz}
-   const flag=(offset,width,height,size)=>paver(1,offset,width,height,size,station,roll,.24)
-   const side=roll(-.113,.113),w=roll(.72,1.02),h=roll(.38,.57)
-   // Asymmetric groups of one or two chipped flags and occasional pebbles.
-   if(stoneSeed()<.47){
-    const l=w*roll(.37,.64),r=w-l
-    flag(side-r*.5-.017,l,h,.94)
-    flag(side+l*.5+.017,r,h*roll(.64,1.09),.91)
-   }else flag(side,w,h,1)
-   if(stoneSeed()<.74){
-    flag(side+(stoneSeed()<.5?1:-1)*(w*.5+.111),roll(.105,.215),roll(.084,.185),.54)
-   }
-   along+=h+roll(.062,.189)+(stoneSeed()<.14?.365:0)
+   const off=(env.manorSpur(cx+dz*.52,cz-dx*.52)-env.manorSpur(cx-dz*.52,cz+dx*.52))*.5
+   bed({x:cx-dz*off,z:cz+dx*off,dx,dz},stoneSeed,true)
+   along+=mix(.46,.629,stoneSeed())
   }
   along-=len
  }
+ // Short blades only where a shoulder leaves enough soil. The feet have
+ // worn the centre of the walk bare, so no grass on top of a flagstone.
+ const grassSeed=random(42085),tuck=(a,b)=>mix(a,b,grassSeed())
+ for(const q of placed){
+  if(grassSeed()>.345)continue
+  const a=tuck(0,TAU),u=(q.rx+.069)*cos(a),v=(q.rz+.069)*sin(a)
+  const x=q.x+q.ux*u-q.uz*v,z=q.z+q.ux*v+q.uz*u
+  if(min(env.trail(x,z),1.48*env.manorSpur(x,z))<.44)continue
+  if(placed.some(o=>{
+   const dx=x-o.x,dz=z-o.z,d=hypot(dx,dz)
+   return d<.57&&(d<.01||d<bySize(o,dx,dz,d)+.027)
+  }))continue
+  const y=floorY(x,z)-.012,n=floor(tuck(4,9))
+  for(let i=0;i<n;i++){
+   const angle=a+i*2.4,p=cos(angle),r=sin(angle),h=tuck(.055,.145),w=tuck(.006,.013)
+   const reach=tuck(.026,.095),stem=pos.length/3
+   const dye=set([0x78ad47,0x559242,0xb4c552,0x90ba40][i%4],PLANT)
+   const normal=unit([-p,.57,-r])
+   for(const t of [0,.59,1]){
+    const l=reach*(.18+.82*t*t),g=t===1?0:w*(t?.87:1)
+    for(const j of t===1?[0]:[-g,g])point([x+p*l-r*j,y+h*t,z+r*l+p*j],normal,dye,.47+.81*t)
+   }
+   index.push(stem,stem+1,stem+2,stem+1,stem+3,stem+2,stem+2,stem+3,stem+4)
+  }
+  shade?.(x,z,.114,.22)
+ }
  flush('蔷薇道 · 踏石',false)
+ // Pin the estate to its original stream state after the former path. Its
+ // facade, planters and cut stone retain exactly the same generated meshes.
+ rand=random(3504306077)
  const instrument=estate(env,{face,wire,ashlar,spindle,leaf,fronds,shade,flush,lamp,blossom,block,ground,seq,f,pick,add,sub,at,scale,cross,unit})
  lights.push(instrument.position.toArray())
  // Small additive halos, batched into one draw. Their brightness follows
