@@ -105,6 +105,21 @@ function firmament(env){
     float disc=1.-smoothstep(radius-.0012,radius+.0012,length(d-sunDir));
     float mare=rough((d.xy-sunDir.xy)*186.+4.);
     sky+=sunColor*disc*mix(3.9,.96+.47*mare,moonFlux)+glow;
+    // The valley-facing sky opens into translucent, folded curtains. Low
+    // and high filaments have separate hue and dissolve at their ends.
+    if(dreamAmount>.002){
+     float t=airTime*.085;
+     float wing=exp(-pow(abs((a+.18)/1.33),4.));
+     float bands=.26+.09*sin(a*3.51+.3*t)+.035*sin(a*9.-t);
+     float yy=(elev-bands)*5.3;
+     float folds=.55+.45*sin(a*38.+1.8*sin(a*14.+t)*sin(a*3.8+.4*t));
+     float pleats=.53+.47*rough(vec2(a*43.-t,elev*5.+4.));
+     float green=exp(-sqr((yy+.05)*4.8))*(.22+.66*folds);
+     float blue=exp(-sqr((yy-.24)*2.7))*(.3+.70*pleats);
+     float purple=exp(-sqr((yy-.51)*2.4))*(.37+.63*folds*pleats);
+     float scratch=exp(-sqr((yy+.14+.12*sin(a*8.2-t))*15.))*.42;
+     sky+=dreamAmount*wing*vec3(.14*blue+.27*purple+.07*green,.25*green+.10*blue+.1*scratch,.29*blue+.26*purple+.125*green);
+    }
     sky=mix(sky,cloudLit+glow*.16,(.97-.38*moonFlux)*edge);
     sky=mix(highHaze(d),sky,smoothstep(-.038,.096,elev));
     gl_FragColor=vec4(sky,1.);

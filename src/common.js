@@ -11,7 +11,7 @@ export function studio(env){
   dustTex:{value:tex}, sunDir:{value:light.dir},sunColor:{value:light.color}, 
   airColor:{value:light.fog},skyColor:{value:light.sky},airTime:{value:0},
   sunFlux:{value:1},moonFlux:{value:0}, amber:{value:1},
-  zenith:{value:skyLight.color},earth:{value:skyLight.groundColor},
+  zenith:{value:skyLight.color},earth:{value:skyLight.groundColor},dreamAmount:{value:0},
   lum:{value:new T.Vector2(0,0)}
  }
  const tmp=new T.Color()
@@ -34,12 +34,19 @@ export function studio(env){
   blend(light.sky,0x147ceb,0x2f76db,0x051332,e,night)
   blend(skyLight.color,0xb4d8ff,0xabcafa,0x7dbdff,e,night)
   blend(skyLight.groundColor,0xcaa989,0xbda488,0x5f7192,e,night)
+  const spell=frame.dreamAmount.value
+  light.fog.lerp(tmp.set(0x334268),spell*.91)
+  light.sky.lerp(tmp.set(0x182e64),spell*.81)
+  light.color.lerp(tmp.set(0xaad9ff),spell*.55)
+  skyLight.color.lerp(tmp.set(0x9ecaff),spell*.66)
+  skyLight.groundColor.lerp(tmp.set(0x8d6278),spell*.53)
   sunLight.color.copy(light.color)
   sunLight.intensity=3.54+1.26*e-night*(2.70+1.26*e)
   skyLight.intensity=1.29-.18*e-night*.53
+  sunLight.intensity+=.48*spell;skyLight.intensity+=.13*spell
   scene.fog.color.copy(light.fog)
   scene.fog.density=.0033+e*.00040+night*.00165
-  renderer.toneMappingExposure=1.075+.105*night+.035*e
+  renderer.toneMappingExposure=1.075+.105*night+.035*e+.09*spell
   frame.sunFlux.value=1-night;frame.moonFlux.value=night;frame.amber.value=e
   frame.airTime.value=time;frame.lum.value.set(skyLight.intensity/Math.PI,sunLight.intensity/Math.PI)
  }
@@ -82,7 +89,7 @@ export const air=`
 uniform sampler2D dustTex;
 uniform vec3 sunDir, sunColor, airColor, skyColor, zenith, earth;
 uniform vec2 lum;
-uniform float sunFlux, moonFlux, amber, airTime;
+uniform float sunFlux, moonFlux, amber, airTime, dreamAmount;
 float sqr(float x){return x*x;}
 float sat(float x){return clamp(x,0.,1.);}
 mat2 twirl=mat2(.808,-.589,.589,.808);

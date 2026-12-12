@@ -32,7 +32,7 @@ export function init(env){
    varying vec2 wall;
    uniform mat4 mirrorVP;
    uniform sampler2D reflectMap;
-   uniform float reflectMix;
+   uniform float reflectMix,creekSpell;
    // A seed touches the surface; two rings expand, attenuate and die.
    float wakeAt(vec2 p,float offset){
     float t=fract(.258*airTime+offset);
@@ -52,6 +52,12 @@ export function init(env){
     vec2 curl=(big*.065+mid*.042+glint*.024)*mix(1.,.6,smoothstep(18.,56.,length(eye)));
     float dots=wakeAt(p-vec2(-4.51,4.63),.285)+wakeAt(p-vec2(-1.69,4.96),.734)+wakeAt(p-vec2(1.08,3.19),.497);
     curl+=dots*(mid*.21+vec2(.006,.012));
+    vec2 altar=(p-vec2(-8.8,.65))*vec2(.79,1.31);
+    float ringRadius=length(altar)+.18*sin(p.x*1.15+.86*airTime)+.085*sin(p.y*3.71+airTime*.42);
+    float waveAge=fract(.18*airTime);
+    float tideFace=1.-smoothstep(.018,.20,abs(ringRadius-5.3*waveAge));
+    float reach=(1.-smoothstep(4.1,8.9,ringRadius))*creekSpell*dreamAmount;
+    curl+=reach*tideFace*(vec2(sin(p.y*3.),cos(p.x*2.))*.12);
     vec3 n=normalize(vec3(curl.x,1.,curl.y));
     float highView=smoothstep(15.,32.,length(eye));
     float fres=.13+.84*pow(1.-sat(dot(n,d)),mix(3.05,1.82,highView));
@@ -127,6 +133,10 @@ export function init(env){
     float bankFoam=(1.-smoothstep(.005,.103,abs(wall.x-.25-.18*bend.z)))*smoothstep(.38,.67,bend.r);
     color=mix(color,airColor,.51*bankFoam);
     color+=fringe*mask*vec3(.51,.64,.59);
+    float loops=pow(.5+.5*cos(2.87*ringRadius-airTime*1.63),9.);
+    float lacing=pow(.5+.5*cos(2.7*p.x-2.15*p.y+.93*sin(p.y*2.8+airTime)),8.);
+    color+=reach*vec3(.15,.54,.55)*(loops*.43+tideFace*.83);
+    color+=reach*vec3(.34,.21,.66)*lacing*(.22+.55*tideFace);
     color=mix(color,airColor,1.-exp(-sqr(lengthEye*.0034)));
     gl_FragColor=vec4(color,1.);
     `+outColor+`
