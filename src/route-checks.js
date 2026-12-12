@@ -38,7 +38,7 @@ async function visit(browser,touch){
    try{
     if(n)await page.evaluate(h=>location.hash=h,from)
     else await page.goto(url+'#'+from)
-    await page.waitForFunction(([s,c])=>document.body.dataset.ready===s&&document.querySelector('#name').textContent===c,[from.split('/')[0],name])
+    await page.waitForFunction(([s,c])=>document.body.dataset.ready===s&&document.querySelector('#name').textContent===c,[from.split('/')[0],from.includes('/')?name:'场景全景'])
     if(!n){
      assert.equal(await page.getAttribute('#music','aria-pressed'),'false')
      await page.locator('#music').click({force:true})

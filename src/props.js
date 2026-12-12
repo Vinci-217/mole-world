@@ -308,7 +308,8 @@ function bush(x,y,z,s=1,fl=true){
   geom(orchardLobe,v(x,y-.053*s,z),v(.893*s,.727*s,.884*s),base,[.09,x+z,.15],11)
  if(fl)for(let i=0;i<20;i++){
   let a=r(0,tau),b=r(-.18,1.03)
-  spray(x+cos(a)*cos(b)*s,y+sin(b)*s*.86,z+sin(a)*cos(b)*s,s*r(.1,.235),pick([rose,0xff5474,white,gold,0xff8354]),pick([0,2,4]))
+  let size=s*r(.089,.172),tone=pick([0xffeab4,0xffdc55,white,white,0xff8e49]),k=pick([0,2,4])
+  if(i%3===1||i===11)spray(x+cos(a)*cos(b)*s,y+sin(b)*s*.86,z+sin(a)*cos(b)*s,size,tone,k)
  }
 }
 // Turned leaves have rounded shoulders and smaller flutes. Their highlights
@@ -332,9 +333,9 @@ function orchardCluster(x,y,z,w,h,d,c,density,theta,near){
  // so the solid lit lobes show through between sprays of fine terminal leaves.
  for(let j=start;j<sprays.length;j++){
   const leaf=sprays[j]
-  const spread=j%3?.961:1.121
+  const spread=j%3?.802:1.059
   leaf[0]=lerp(x,leaf[0],spread);leaf[1]=lerp(y,leaf[1],spread);leaf[2]=lerp(z,leaf[2],spread)
-  leaf[3]*=.837
+  leaf[3]*=.66
  }
  geom(orchardLobe,v(x,y,z),v(.848*w,.821*h,.864*d),c,[.13,theta,-.118],11)
  if(!near)return

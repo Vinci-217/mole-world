@@ -75,17 +75,17 @@ function grove(){
  function valleyScrolls(){
   const body=new T.SphereGeometry(1,16,9),g=new T.BufferGeometry(),p=[],d=[],ids=[]
   const q=body.attributes.position
-  for(const j of [-1,1])for(let i=0;i<16;i++){
-   let k=i*2.47+j, x=j*(3.032+.679*i), z=4.44+1.36*sin(k)
-   const s=.913+.201*cos(i+j*2.11),height=-.572-.123*cos(k)+.079*sin(11*k)
+  for(const j of [-1,1])for(let i=0;i<11;i++){
+   let k=i*2.47+j, x=j*(3.032+1.087*i), z=4.44+1.12*sin(k)
+   const s=1.166+.236*cos(i+j*2.11),height=-.631-.131*cos(k)+.089*sin(11*k)
    for(let m=0;m<3;m++){
     const first=p.length/3,w=s*(m===1?1.216:m===2?.731:.92)
     const Z=z+[0,1.75,-1.306][m]
     for(let a=0;a<q.count;a++){
      const u=q.getX(a),v=q.getY(a),f=q.getZ(a)
      const X=x+j*(m===1?.227:m===2?.489:0)
-     const y=height+w*v*.874+(m===2?.054:m===1?-.171:0)
-     p.push(X+w*u,y,Z+w*f)
+     const y=height+w*v*.633+(m===2?.054:m===1?-.171:0)
+     p.push(X+1.182*w*u,y,Z+w*f)
      d.push(j*u,v,f,k+2*m)
     }
     for(let u of body.index.array)ids.push(u+first)
@@ -115,9 +115,14 @@ function grove(){
     float rim=smoothstep(-.41,1.06,n.y+.27*n.x);
     vec3 lo=mix(vec3(.492,.57,.698),vec3(.732,.709,.806),dawn+.45*dusk);
     vec3 hi=mix(vec3(.966,.956,.878),vec3(1.,.926,.659),dusk);
-    vec3 c=light(mix(lo,hi,rim));
+    // The top planes share one pale wash; darker, windward edges
+    // appear only below them. Keeled curls belong to alternate clouds.
+    lo=mix(lo,vec3(.448,.677,.827),page*.76);
+    hi=mix(hi,vec3(.994,1.,.966),page*.87);
+    vec3 c=light(mix(lo,hi,mix(rim,smoothstep(-.21,.703,n.y+.143*n.z),.68*page)));
     c=mix(c,horizonInk,.047+.115*night);
-    c*=.984-.293*scroll+.058*cos(turn)*smoothstep(.114,.37,radius);
+    c=mix(c,mix(c,vec3(.872,.969,1.),.51),page*(1.-.75*night-.36*dusk));
+    c*=.984-.263*scroll*step(-.45,cos(k))+.027*cos(turn)*smoothstep(.114,.37,radius);
     gl_FragColor=vec4(c,1.);
    }`,{},{side:T.FrontSide})
   fog.name='valley-cloud-scrolls'
@@ -244,7 +249,7 @@ function grove(){
  for(let j of [-1,1]){
   greatRoot(5.01*j,-1.23,j<0?8.69:9.22,j,0xd0ef55)
   greatRoot(6.33*j,-8.44,j<0?10.81:9.96,j,0x84ded9)
-  greatRoot(6.76*j,10.57,8.67,j,0xc8ed93)
+  greatRoot(10.72*j,12.57,8.07,j,0xc8ed93)
   for(let i=0;i<12;i++){
    let z=r(-13.7,.17),x=j*r(6.36,13.56)
    if(i%4===0)tree(x,z,r(7.4,10.68))

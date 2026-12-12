@@ -195,6 +195,248 @@ body[data-phase=dawn] #load{background:radial-gradient(ellipse at 50% 48%,#fff8d
  #joy{bottom:calc(var(--base) + 56px)}
  #nearby,#say{bottom:calc(var(--base) + 132px)}
 }
+
+body:not([data-lens=walk]) #folio{display:none}
+body[data-folio=map] .veil{background:linear-gradient(to top,#21323445,transparent 17%)}
+body[data-folio=map] .logo{filter:drop-shadow(0px 1px 1px #37291296)}
+body[data-folio=map] #points b:not([data-id=talk]){text-shadow:0 0 2px #623a14,0 0 4px #c98215;font-size:16px}
+body[data-folio=map] #marks button.selected:before{background:#ffffff86;outline:none;box-shadow:none}
+@media(max-width:445px){body[data-lens=walk] #lenses :is(svg,button svg){display:none}body[data-lens=walk] #lenses button{font-size:12px;padding:0 10px;letter-spacing:0}}
+</style>
+<style id="field-guide">
+/* A tiny field guide.  The little map, notebook and camera are drawn here,
+   not raster sprites.  Keep the map unobscured; the walk starts in the view. */
+:root{
+ --edge:clamp(14px,1.85vw,32px);--base:max(20px,env(safe-area-inset-bottom));
+ --hud-top:max(14px,env(safe-area-inset-top));--ink:#5b3622;--leaf:#185f55;
+ --butter:#fff4ce;--yolk:#ffcd55;--gold:#ffe184;
+ --hud-font:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+ --letter-shadow:0 1px #ffffff82;--rim:0 1px 0 #562d1c70,inset 0 2px #fff9e5,inset 0 -3px #edbc63;
+}
+body .veil,body[data-folio=map] .veil,body[data-lens=reference] .veil{background:none}
+body .logo,body[data-folio=map] .logo{
+ top:var(--hud-top);filter:none;text-shadow:var(--letter-shadow);
+ flex-direction:row;gap:5px;min-height:39px;padding:0 14px 1px 8px;
+ background:var(--butter);border:2px solid var(--ink);border-radius:10px 17px 17px 10px;
+ box-shadow:var(--rim)
+}
+.logo small,.logo>svg{display:none}
+.logo:before{
+ content:"";width:24px;height:26px;background:var(--hud-pennant) center/contain no-repeat
+}
+body .logo h1,body[data-scene=snow] .logo h1{
+ color:var(--ink);font:750 19px/1.1 var(--hud-font);letter-spacing:.045em;white-space:nowrap;margin:0
+}
+nav{top:var(--hud-top);gap:6px}
+nav>button,#chart,#clock,footer button,.jump,#lenses button,#toast,#nearby,#dayParts,
+#lenses .lens-row,body[data-lens=walk] #lenses .lens-row,dialog::backdrop{
+ backdrop-filter:none;-webkit-backdrop-filter:none
+}
+nav>button,#chart,#clock{
+ width:41px;height:39px;border:2px solid var(--ink);background:var(--butter);box-shadow:var(--rim);
+ border-radius:13px;color:var(--ink);padding:0;gap:4px;font-weight:650;text-shadow:var(--letter-shadow)
+}
+#chart,#clock{width:auto;padding:0 11px 0 7px;letter-spacing:.035em}
+#chart{background:#ffdd72;box-shadow:0 1px 0 #562d1c70,inset 0 2px #fff8c7,inset 0 -3px #e39535}
+nav>button>svg{width:27px;height:27px;stroke-width:2.1;background:var(--badge) no-repeat center/contain}
+#chart>svg{--badge:var(--hud-map)}
+#read>svg{--badge:var(--hud-book)}
+#music>svg{--badge:var(--hud-music)}
+#photo>svg{--badge:var(--hud-camera)}
+:is(#chart,#read,#photo,#music)>svg>:not(#slash){display:none}
+#slash{stroke:#b42d20;stroke-width:2.5;filter:drop-shadow(1px -1px 0 #fff7d0)}
+#full>svg{width:21px;height:21px;stroke-width:2.8;stroke:#25566b}
+#clock>svg{width:22px;height:22px;color:#944515}
+#clock>svg circle{fill:#ffcb3e}
+body[data-phase=night] #clock>svg{color:#3e537b;fill:#f5c34e}
+#clock[aria-expanded=true],nav>button.on,footer button.on,#lenses button[aria-pressed=true]{
+ background:#bade98;color:#214c3b;border-color:#2e5845;box-shadow:inset 0 2px #e8ffce,inset 0 -3px #80b56e
+}
+body[data-cycle=on] #clock:after{border-color:#365c47;background:#b0f7af;top:-3px;right:-3px}
+#lenses .lens-row,body[data-lens=walk] #lenses .lens-row{
+ background:none;border:0;padding:0;gap:5px;box-shadow:none
+}
+body[data-lens=walk] #lenses{top:calc(var(--hud-top) + 46px);left:var(--edge)}
+/* At the lake the tower rises just under the old horizontal lens strip. */
+@media(min-width:660px) and (min-height:380px){
+ body[data-lens=walk][data-scene=lake] #lenses .lens-row{flex-direction:column;align-items:stretch}
+}
+#lenses button,body[data-lens=walk] #lenses button,footer button{
+ border:2px solid #294f49;border-radius:12px;height:36px;padding:0 11px;font:650 13px/1 var(--hud-font);
+ background:#276f66;color:#fff9df;box-shadow:inset 0 2px #57968a,inset 0 -3px #19524c,0 1px #3f3a226b;
+ text-shadow:0 1px #123f3d;gap:5px;letter-spacing:.03em
+}
+#lenses button[aria-pressed=true],body[data-lens=walk] #folio[aria-pressed=true]{
+ color:#254b35;background:#c4e794;border-color:#38522e;text-shadow:var(--letter-shadow);
+ box-shadow:inset 0 2px #f3ffd0,inset 0 -3px #8ec664,0 1px #3f3a226b
+}
+#lenses button svg,footer svg{stroke-width:2.1;height:17px;width:17px}
+footer button{height:39px;padding:0 14px;font-size:14px}
+footer button.on svg{color:#2e5845}
+button:focus-visible{outline:3px solid #fff;box-shadow:0 0 0 6px #256093;outline-offset:1px}
+@media(hover:hover){
+ nav>button:hover,#clock:hover,#chart:hover,footer button:hover,#lenses button:hover,
+ body[data-lens=walk] #lenses button:hover,.jump:hover,#turn button:hover{
+   color:#542c13;background:#ffe07c;border-color:#643b15;box-shadow:inset 0 2px #fff7c4,inset 0 -3px #dda44d;
+   text-shadow:none;transform:translateY(-1px)
+ }
+}
+nav>button:active,#chart:active,#clock:active,#lenses button:active,.jump:active,footer button:active{transform:translateY(1px)}
+footer,section,aside{height:41px}
+section{
+ padding:0 2px;gap:3px;background:var(--butter);border:2px solid var(--ink);
+ border-radius:15px;box-shadow:var(--rim);text-shadow:none
+}
+.jump{width:34px;height:34px;box-shadow:none;background:none;border:0;border-radius:11px;color:#854825}
+.jump svg{stroke-width:3.5;width:19px}
+#name{
+ color:var(--ink);font:700 15px/1.08 var(--hud-font);text-indent:0;letter-spacing:.045em;
+ text-shadow:var(--letter-shadow);padding:0 4px 6px;min-height:33px;min-width:78px
+}
+#name:hover{color:#934012;transform:none}
+#marks{gap:0;top:auto;bottom:-1px}
+#marks button{width:16px;height:16px;transition:none}
+#marks button:before,body[data-folio=map] #marks button.selected:before{
+ width:6px;height:6px;background:#a78953;border:0;box-shadow:none;outline:none;transform:none;border-radius:50%
+}
+#marks button.selected:before,#marks button:hover:before{
+ width:8px;height:8px;background:#287164;box-shadow:none;outline:none
+}
+aside{
+ color:#fffce7;gap:5px;font:600 12px/1.3 var(--hud-font);letter-spacing:0;
+ text-shadow:-1px -1px #314831,1px -1px #314831,-1px 1px #314831,1px 1px #314831,0 2px 2px #132a15
+}
+aside svg{filter:drop-shadow(0 1px 1px #213e26);margin-left:8px}
+kbd{height:21px;width:20px;font:700 11px/1 Arial;color:#543926;text-shadow:none;background:#fff4cf;border:1.5px solid #583623;box-shadow:inset 0 -2px #dfb571}
+#route-hint{border-left:1px solid #fffee0aa;padding-left:9px}
+#joy{border:2px solid #fff5cdce;background:#233d3078;box-shadow:0 0 0 1px #402712ab}
+#stick{background:#fff0b6;border:2px solid #69401f;box-shadow:inset 0 2px #fffbdc,inset 0 -3px #dead56}
+#toast,#nearby,#say,#tip,#points b[data-id=talk]{
+ background:#fff7dc;color:#4c3827;border:2px solid #62412d;box-shadow:0 2px 0 #37251535;
+ border-radius:12px;text-shadow:none
+}
+#toast{top:clamp(108px,17vh,150px);padding:7px 14px;line-height:1.5}
+#nearby::before{color:#217063;text-shadow:none;font-weight:800}
+#points b[data-id=talk]{min-width:24px;line-height:8px;font-weight:700}
+#points b[data-id=talk]::after{border-top-color:#62412d;left:7px;bottom:-6px}
+#dayParts,dialog{
+ color:#fff9df;background:#215c59;border:2px solid #173f38;border-radius:18px;
+ box-shadow:inset 0 0 0 2px #68a898,0 3px 0 #182f2b52
+}
+#dayParts{padding:7px}
+#dayParts button{border-radius:10px;height:55px}
+#dayParts button[aria-pressed=true],#air button[aria-pressed=true]{background:#ffe082;color:var(--ink);border-color:#ffebaa}
+#dayParts #cycle{border-radius:10px;color:#fff6c2;background:#194b49;height:40px;margin-top:4px}
+#dayParts #cycle[aria-pressed=true]{background:#bade98;color:#244434}
+dialog::backdrop{background:#11292873}
+dialog h2{letter-spacing:.04em;font:750 21px/1.25 var(--hud-font);color:#fff1bf;margin-bottom:14px}
+#close{
+ top:12px;right:13px;width:32px;height:32px;color:#fff7db;background:#b94128;
+ border:2px solid #6b291b;box-shadow:inset 0 2px #ed825a;line-height:1;font:700 24px/1 Arial
+}
+#grid button{
+ border:2px solid #123d37;border-radius:11px;color:#fffbe8;
+ font-weight:650;font-size:15px;letter-spacing:.04em;padding-bottom:6px;
+ text-shadow:0 1px 2px #000
+}
+#grid button:after{background:linear-gradient(transparent 47%,#103c34ec 100%)}
+#grid button:is(:hover,.here){color:#ffed9e;outline:none;border-color:#ffde7b}
+#grid button.here:before{background:#ffde7b;color:#5b3622;font-weight:600}
+#air button,#turn button{border-radius:10px;border-color:#82ada1}
+#score button,#turn button{color:#ffeab0}
+#turn button{background:#194946}
+.note{color:#d6eae2}
+#book blockquote{border-color:#ffcd65}
+/* Leave room for listening links in the map, including laptop and
+   portrait-phone windows. A longer local-music picker can scroll normally. */
+dialog{overscroll-behavior:contain}
+@media(min-width:761px) and (max-height:790px){
+ dialog{padding:20px 22px}
+ #grid button{aspect-ratio:1.98}
+ #grid{gap:9px}
+ #air{margin-top:11px}
+}
+@media(min-width:761px) and (max-height:690px){
+ dialog{padding:16px 20px}
+ #grid button{aspect-ratio:2.32}
+ dialog h2{font-size:19px;margin-bottom:11px}
+ #grid{gap:8px}
+ #air{margin-top:9px}
+ #score+.note{font-size:12px;margin-top:7px}
+}
+@media(min-width:476px) and (max-width:760px){
+ #grid button{aspect-ratio:1.58}
+}
+@media(min-width:476px) and (max-height:540px){
+ #grid button{aspect-ratio:2.65}
+ dialog{padding:13px}
+ dialog h2{font-size:18px;margin-bottom:10px}
+ #grid{gap:6px}
+}
+@media(max-width:960px){
+ aside{font-size:0;gap:0}
+ nav{gap:4px}
+ nav>button{width:38px}
+}
+@media(max-width:760px){
+ :root{--edge:11px;--hud-top:max(10px,env(safe-area-inset-top));--base:max(16px,env(safe-area-inset-bottom))}
+ nav>button,#chart,#clock{height:38px;width:38px;padding:0;border-radius:12px}
+ #clock span{display:none}
+ #dayParts{top:calc(100% + 7px)}
+ body .logo,body[data-folio=map] .logo{min-height:37px;padding:0 10px 1px 5px;gap:3px}
+ body .logo h1,body[data-scene=snow] .logo h1{font-size:16px;letter-spacing:0}
+ .logo:before{width:20px;height:22px}
+ body[data-lens=walk] #lenses{top:calc(var(--hud-top) + 44px)}
+ #lenses button,body[data-lens=walk] #lenses button{font-size:12px;letter-spacing:0;padding:0 9px}
+ #lenses .lens-row,body[data-lens=walk] #lenses .lens-row{gap:4px}
+ #grid button{font-size:13px;letter-spacing:0}
+ #grid{gap:7px}
+ #joy{left:var(--edge);bottom:var(--base)}
+}
+@media(max-width:700px){
+ footer button{width:42px;padding:0;font-size:0;gap:0}
+ footer svg{width:20px;height:20px}
+ #name{font-size:14px;min-width:68px}
+ .jump{height:36px;width:36px}
+}
+@media(max-width:475px){
+ :root{--edge:8px}
+ nav{gap:3px}
+ nav>button,#chart,#clock{width:37px;height:37px}
+ #lenses button svg{display:none}
+ #grid button{font-size:12px;aspect-ratio:1.16}
+ #air{letter-spacing:0;margin-top:12px}
+ #score+.note{font-size:12px;line-height:1.55;margin-top:8px}
+}
+@media(max-width:385px){
+ #joy{bottom:calc(var(--base) + 54px)}
+}
+@media(max-width:375px){
+ #photo{display:inline-flex}
+ body .logo,body[data-folio=map] .logo{padding-right:8px}
+ nav>button,#chart,#clock{width:36px;height:36px}
+ body .logo h1,body[data-scene=snow] .logo h1{font-size:15px}
+}
+@media(max-width:350px){
+ :root{--edge:7px}
+ nav{gap:2px}
+ .logo:before{display:none}
+ body .logo,body[data-folio=map] .logo{padding:0 8px 1px}
+ #grid button{font-size:11px}
+ #grid button.here:before{font-size:10px;padding:2px 4px}
+ #air button{padding:6px 5px}
+}
+@media(max-height:500px){
+ :root{--base:max(9px,env(safe-area-inset-bottom));--hud-top:max(7px,env(safe-area-inset-top))}
+ #toast{top:30%;font-size:12px}
+}
+:root{
+ --hud-pennant:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 28 28%22 fill=%22none%22 stroke=%22%2357321e%22 stroke-width=%221.9%22 stroke-linejoin=%22round%22 stroke-linecap=%22round%22%3E%3Cpath fill=%22%239d6031%22 d=%22M5 3h2v23H5z%22/%3E%3Cpath fill=%22%23e9512c%22 d=%22M7 5Q12 1 16 5T26 5L23 11 25 15Q20 18 16 15T7 15Z%22/%3E%3Cpath stroke=%22%23ffcc57%22 d=%22m11 8 8 4m-7 0 5-4%22/%3E%3Ccircle fill=%22%23ffcb43%22 cx=%226%22 cy=%224%22 r=%222%22/%3E%3C/svg%3E");
+ --hud-map:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 28 28%22 fill=%22none%22 stroke=%22%2357321e%22 stroke-width=%221.9%22 stroke-linejoin=%22round%22 stroke-linecap=%22round%22%3E%3Cpath fill=%22%23ffda83%22 d=%22M3 6 11 3l7 3 7-3v19l-7 3-7-3-8 3Z%22/%3E%3Cpath fill=%22%23fdf4b7%22 stroke=%22none%22 d=%22M11 4l7 3v17l-7-3z%22/%3E%3Cpath stroke-width=%221.3%22 stroke=%22%23bc824b%22 d=%22M11 4v17m7-15v18%22/%3E%3Cpath stroke=%22%23459863%22 stroke-width=%222.4%22 d=%22m6 18 2-3 4 2 4-6 4 3 2-4%22/%3E%3Cpath fill=%22%23e84d35%22 d=%22M19 16q-5-5-5-8a5 5 0 1 1 10 0q0 3-5 8Z%22/%3E%3Ccircle cx=%2219%22 cy=%228%22 r=%221.8%22 fill=%22%23fff7dd%22 stroke=%22none%22/%3E%3C/svg%3E");
+ --hud-book:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 28 28%22 fill=%22none%22 stroke=%22%2357321e%22 stroke-width=%221.9%22 stroke-linejoin=%22round%22 stroke-linecap=%22round%22%3E%3Cpath fill=%22%23993c21%22 d=%22M5 5 21 3l3 18-16 4q-3 0-3-3Z%22/%3E%3Cpath fill=%22%23fff3ba%22 d=%22M6 18l15-4 2 6-15 4a3 3 0 0 1-2-6Z%22/%3E%3Cpath fill=%22%23db5834%22 d=%22M4 7q0-2 3-2l14-3 2 15-15 3Q4 21 5 23Z%22/%3E%3Cpath stroke=%22%2397351b%22 d=%22m8 6 1 12%22/%3E%3Cpath fill=%22%23fed651%22 stroke-width=%221.2%22 d=%22m15 6 1.6 2.7 3.2.4-2 2.3.4 3-3-1.4-2.5 1.8.1-3.2-2.2-2 3.2-.6Z%22/%3E%3Cpath stroke-width=%221.2%22 stroke=%22%232b7772%22 d=%22m17 20 1 5 1-1 2 1-1-6Z%22 fill=%22%2360b3a5%22/%3E%3C/svg%3E");
+ --hud-music:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 28 28%22 fill=%22none%22 stroke=%22%2357321e%22 stroke-width=%221.9%22 stroke-linejoin=%22round%22 stroke-linecap=%22round%22%3E%3Cpath fill=%22%2360b6aa%22 d=%22M8 6 24 2v15q0 5-6 5c-6 0-5-7 2-8V8L11 10v11q0 5-6 5c-6 0-5-7 3-8Z%22/%3E%3Cpath stroke=%22%23e2f9bf%22 stroke-width=%221.6%22 d=%22m11 7 10-2M4 22l2-1m11-3 2-1%22/%3E%3C/svg%3E");
+ --hud-camera:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 28 28%22 fill=%22none%22 stroke=%22%2357321e%22 stroke-width=%221.9%22 stroke-linejoin=%22round%22 stroke-linecap=%22round%22%3E%3Cpath fill=%22%234498ad%22 d=%22M3 8h5l2-4h8l2 4h4a2 2 0 0 1 2 2v11q0 2-2 2H4q-2 0-2-2V10Q2 8 3 8Z%22/%3E%3Cpath fill=%22%23a8dfdc%22 d=%22M2 14h24M5 10h2%22/%3E%3Cpath fill=%22%23fff1b8%22 d=%22M10 8h8%22/%3E%3Ccircle fill=%22%23ffda77%22 cx=%2214%22 cy=%2215.5%22 r=%226.5%22/%3E%3Ccircle fill=%22%2338556f%22 cx=%2214%22 cy=%2215.5%22 r=%223.6%22/%3E%3Ccircle fill=%22%23fffdfa%22 stroke=%22none%22 cx=%2213%22 cy=%2214.3%22 r=%221.5%22/%3E%3Ccircle fill=%22%23ffe4b1%22 stroke=%22none%22 cx=%2222.6%22 cy=%2211.5%22 r=%221.4%22/%3E%3C/svg%3E");
+}
 </style>
 </head>
 <body>
@@ -204,6 +446,7 @@ body[data-phase=dawn] #load{background:radial-gradient(ellipse at 50% 48%,#fff8d
 <dialog aria-labelledby="heading"><button id="close" aria-label="返回场景">×</button><div id="pages"></div></dialog>
 <div id="lenses" role="group" aria-label="镜头" hidden>
  <div class="lens-row">
+  <button id="folio" type="button" aria-keyshortcuts="q"><svg viewBox="0 0 24 24"><path d="M3 4h18v16H3zM3 16l6-6 7 7 3-3 2 2"/><circle cx="15" cy="8" r="1.6"/></svg><span id="folioHint">场景全景</span></button>
   <button data-lens="reference" aria-label="湖岸俯瞰"><svg viewBox="0 0 24 24"><path d="M3 7V4h4m10 0h4v3M3 17v3h4m10 0h4v-3M6 12l6-4 6 4-6 4Z"/></svg><span>湖岸俯瞰</span></button>
   <button data-lens="vista" aria-label="远望"><svg viewBox="0 0 24 24"><path d="m2 18 6-10 6 10m-3-5 4-7 7 12H2"/><circle cx="5" cy="5" r="1.4"/></svg><span id="vistaLabel">湖上远望</span></button>
   <button data-lens="walk" aria-label="回到步道"><svg viewBox="0 0 24 24"><circle cx="14" cy="4" r="1.7"/><path d="M6 11l3-3 4-1 2 4 4 1M12 8l-2 6 5 3 1 5m-6-8-2 5-4 2"/></svg><span>漫步</span></button>

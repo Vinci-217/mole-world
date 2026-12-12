@@ -48,7 +48,7 @@ const slug=['square','hall','street','snow','forest','meadow','lake','outpost','
 const book=$('dialog'),pages=$('#pages')
 const player='https://www.bilibili.com/read/cv124329',historyPage='https://zh.moegirl.org.cn/摩尔庄园/世界观'
 const guide=[
- ['喷泉边等你','走到喷泉前，抬头就能望到城堡。那时约人见面，常常得先问一句「你在哪个服务器？」再说好在什么地方等。','点喷泉许愿，绕过池畔，走进钟楼下的光圈到大厅。','2008 年城堡影像','https://www.bilibili.com/video/BV1xW411F765/',1],
+ ['喷泉边等你','沿着小桥走过喷泉，就是通往城堡的钟楼。那时约人见面，常常得先问一句「你在哪个服务器？」再说好在什么地方等。','点喷泉许愿，绕过池畔，走进钟楼下的光圈到大厅。','2008 年城堡影像','https://www.bilibili.com/video/BV1xW411F765/',1],
  ['从红毯走过','老影像里的大厅，红毯从黑白格的地面上一路铺开。这里的彩窗、长廊和书架是重新建造的，留了一条能独自走到尽头的路。','轻点彩窗下方听钟声，转身沿着红毯走进光圈，回到广场。','2009 年大厅影像','https://www.bilibili.com/video/BV1i8411P7cu/',0],
  ['橱窗里的星期五','在早年的淘淘乐街，买衣服和去宠物店看拉姆，是两趟可以顺路办完的事。逛到橱窗前，会想起攒了好久的摩尔豆。','点正中的服装店或右边的宠物小铺，凑近看看橱窗。当前可逛街景，尚未开放店内。','2009 年 3 月街景','https://www.bilibili.com/video/BV1bK41117fb/',3],
  ['山顶的白雪','想起摩尔拉雅雪山，也许会先想起滑雪时从身边飞过去的树。这里把镜头留在雪松之间，能绕到小屋背光的一面。','点雪人的帽子，让雪下大一点。','早期地图回顾','https://www.taptap.cn/moment/152513051701022273',7],
@@ -67,20 +67,8 @@ function display(html){
  book.scrollTop=0
 }
 function chart(){
- display('<h2 id="heading">想去哪儿？</h2><div id="grid">'+[7,8,5,4,6,0,1,2,3].map(i=>'<button data-scene="'+i+'" class="'+(place===i?'here':'')+'"><img src="'+shots[i]+'" alt="">'+names[i]+'</button>').join('')+'</div><div id="air" role="group" aria-label="环境细节"><span>环境细节</span>'+airModes.map((s,j)=>'<button data-air="'+j+'" aria-pressed="'+(j===airMode)+'">'+s+'</button>').join('')+'</div><div id="score"><span></span><button id="chooseAudio">本地换曲</button><button id="clearAudio">恢复配乐</button></div><div class="note">走进光圈换景，点星光互动，靠近邻居读对白。滚轮或双指缩放，点下方地名复位。点时段图标或按 T 换时辰。<br>非官方原创漫游 · 本地音频只在当前页面使用</div>')
- // A file name is arbitrary text. Never interpolate it into page markup.
- const labelMusic=()=>{
-  if(!book.open||!$('#score'))return
-  $('#score span').textContent='♫　'+sound.title()
-  $('#clearAudio').hidden=!sound.hasLocal()
-  for(const cell of pages.querySelectorAll('#grid [data-scene]')){
-   const i=+cell.dataset.scene
-   cell.title=names[i]+' · '+sound.title(i)+(sound.hasLocal(i)?'（本地）':'')
-  }
- }
- labelMusic()
- $('#chooseAudio').onclick=()=>{book.close();choose.click()}
- $('#clearAudio').onclick=async()=>{await toggle(null,true);labelMusic()}
+ display('<h2 id="heading">想去哪儿？</h2><div id="grid">'+[7,8,5,4,6,0,1,2,3].map(i=>'<button data-scene="'+i+'" class="'+(place===i?'here':'')+'"><img src="'+shots[i]+'" alt="">'+names[i]+'</button>').join('')+'</div><div id="air" role="group" aria-label="环境细节"><span>环境细节</span>'+airModes.map((s,j)=>'<button data-air="'+j+'" aria-pressed="'+(j===airMode)+'">'+s+'</button>').join('')+'</div><div id="score"></div><div class="note">走进光圈换景，点星光互动，靠近邻居读对白。滚轮或双指缩放，点下方地名复位。点时段图标或按 T 换时辰。<br>非官方原创漫游 · 本地换曲不上传，保存时才写入浏览器</div>')
+ sound.shelf({panel:$('#score'),names,choose,toggle,book})
 }
 function memory(){
  const [name,body,hint,ref,url,next]=guide[place]
@@ -125,7 +113,7 @@ function glints(){
  for(let a of actions){
  projected.copy(a.at).project(camera)
  const {x,y,z}=projected
- a.visible=z>0&&z<1&&abs(x)<1.06&&abs(y)<1.06
+ a.visible=z>-1&&z<1&&abs(x)<1.06&&abs(y)<1.06
  a.el.hidden=!a.visible
  if(a.visible){a.el.style.left=(50+50*x)+'%';a.el.style.top=(50-50*y)+'%'}
  }

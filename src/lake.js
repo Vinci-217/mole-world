@@ -12,13 +12,13 @@ function lakeReference(){
 function shoreLine(x){
  const east=min(13.4,max(x,0))
  return 4.62-.061*east*east+.31*sin(.87*x)-.147*cos(1.35*x)
-   +6.03*sm((-x-5)/7)-2.66*sm((-x-14)/8)-3.43*sm((x+5.1)/2.7)*sm((-x+.42)/2)
+   +6.03*sm((-x-5)/7)-2.66*sm((-x-14)/8)-3.43*sm((x+5.1)/2.7)*sm((-x+.42)/2)-2.69*sm((x+1.13)/4.82)*sm((10.61-x)/4.32)
 }
 const coastGL=`
  float shoreLine(float x){
   float east=clamp(x,0.,13.4);
   return 4.62-.061*east*east+.31*sin(.87*x)-.147*cos(1.35*x)
-    +6.03*smoothstep(5.,12.,-x)-2.66*smoothstep(14.,22.,-x)-3.43*smoothstep(-5.1,-2.4,x)*(1.-smoothstep(-1.58,.42,x));
+    +6.03*smoothstep(5.,12.,-x)-2.66*smoothstep(14.,22.,-x)-3.43*smoothstep(-5.1,-2.4,x)*(1.-smoothstep(-1.58,.42,x))-2.69*smoothstep(-1.13,3.69,x)*(1.-smoothstep(6.29,10.61,x));
  }
 `
 function bank(x,z){
@@ -33,7 +33,7 @@ function bank(x,z){
  return lerp(shell,hill,sm((r-36)/8.76)*sm((z+14.8)/9.7))
 }
 function lakeGarden(x,z){
- if(abs(x)<1.95||z-shoreLine(x)<2.96||bank(x,z)<.14)return 0
+ if(abs(x)<1.95||z-shoreLine(x)<5.58||bank(x,z)<.14)return 0
  if(z<7.65&&x<.1&&x>-6.67||x<0&&hypot(x+4.82,z-9.76)<1.03)return 0
  if(hypot(x-5.73,z-5.73)<2.14)return 0
  return 1.1+.82*sin(.795*x+1.4*z)+.29*cos(x*3.61-z)
@@ -52,12 +52,15 @@ function fishingShore(){
   vec3 sand=mix(vec3(.836,.642,.442),vec3(.997,.88,.641),smoothstep(.21,.72,n));
   vec3 field=mix(vec3(.283,.613,.298),vec3(.692,.84,.323),smoothstep(.07,.954,n));
   // Two pale sand shelves below the soft rolled edge of the meadow.
-  float cut=2.51+.351*sin(p.x*.851)+.37*cos(p.x*.31+p.y*.514);
+  float cut=5.82+.51*sin(p.x*.851)+.37*cos(p.x*.31+p.y*.514);
   float apron=(1.-smoothstep(2.41,3.04,abs(p.x+3.54)))*(1.-smoothstep(5.,8.4,p.y));
   float lip=mix(d-cut,p.y-6.78,apron)+.224*n;
   sand*=1.-.091*smoothstep(-.311,-.041,lip);
   field*=.84+.16*smoothstep(-.1,.322,lip);
+  sand=mix(sand,vec3(.992,.862,.648),.77);
+  field=mix(field,mix(vec3(.47,.735,.296),vec3(.72,.878,.373),smoothstep(.31,.54,n)),.82);
   vec3 col=mix(sand,field,smoothstep(-.035,.091,lip));
+  col*=1.-.19*(1.-smoothstep(.02,.12,abs(lip)));
   col*=mix(vec3(.721,.777,.72),vec3(1.),smoothstep(.02,.26,W.y));
   col*=.926+.037*noise(p*24.)+.034*noise(p*71.)+.041*max(0.,dot(N,vec3(.819,.68,.5)));
   col=mix(col,vec3(.418,.641,.563),.81*smoothstep(26.,46.,length(p)));
@@ -587,8 +590,8 @@ function fishingQuay(){
  }
  for(let j of [-1,1]){
   if(j>0){tree(10.144,7.721,6.471);tree(13.492,4.31,5.65)}
-  else{tree(-6.754,13.596,4.72);tree(-17.63,19.389,3.87)}
-  for(let k=0;k<6;k++)tree(j*r(4.42,13.11),r(15.9,20.24),r(4,7.32))
+  else{tree(3.84,15.28,4.42);tree(-21.63,19.389,3.87)}
+  for(let k=0;k<6;k++)tree(j*r(4.42,13.11),r(20.1,23.42),r(4,6.32))
   for(let k=0;k<6;k++){
    let x=j*r(5.018,14.15),z=r(11.273,15.12)
    trailCraft.smallHedge(x,bank(x,z)+.303,z,r(.52,1.34))
@@ -704,7 +707,13 @@ function lake(){
   base*=1.-mask*.28;
   float pier=smoothstep(.18,.51,abs(p.x)-1.342);
   base*=mix(.69,1.,max(pier,smoothstep(2.43,4.,-p.y)));
+  // Under the map camera a broad shelf of blue enamel, with a short
+  // turquoise line where the shallow shelf meets the fishing steps.
+  vec3 plate=mix(vec3(.119,.496,.647),vec3(.145,.341,.59),smoothstep(-.4,9.,-coast));
+  plate+=vec3(.026,.052,.043)*smoothstep(.71,.762,swell)*.26;
+  plate*=1.-.27*mask;
   vec3 c=mix(light(base),ref,.153+.242*fres);
+  c=mix(c,mix(light(plate),ref,.055),page);
   float foam=(1.-smoothstep(.01,.097,abs(coast+.321+.112*sin(time*1.81+p.x*.96)+.116*w)))*.61;
   vec2 post=vec2(abs(p.x)-1.572,mod(p.y+1.-.107,2.)-1.);
   float trace=wake(post,0.)*step(-.468,p.y)*step(p.y,4.038)+wake(vec2(abs(p.x+5.41)-.986,p.y-2.053),.367);
@@ -720,7 +729,7 @@ function lake(){
   float banks=smoothstep(.95,1.,cos(17.*coast+w*4.12-time*1.137))*shore;
   float shimmer=smoothstep(.695,.761,swell)*smoothstep(.481,.64,f);
   float glintRange=.246+.754*smoothstep(6.,19.,distance(W,cameraPosition));
-  c+=vec3(.79,.959,1.)*((fleck*.168+shimmer*.071)*glintRange+foam*.52+banks*.099+trace*.166)*(1.-.661*night);
+  c+=vec3(.79,.959,1.)*((fleck*.168+shimmer*.071)*glintRange*(1.-.88*page)+foam*.52+banks*.099+trace*.166)*(1.-.661*night);
   // A path of broken speculars follows the true solar or lunar bearing,
   // never the centre of the screen. The lee of the quay stays sheltered.
   vec2 along=normalize(sun.xz+vec2(.00001,0.));
@@ -734,7 +743,7 @@ function lake(){
   vec3 glitter=mix(vec3(.753,.935,1.),vec3(1.,.762,.26),dawn*.76+dusk);
   glitter=mix(glitter,vec3(.546,.842,1.),night);
   float streak=pow(1.-smoothstep(.002,.193,abs(crosswind)),2.);
-  c+=glitter*waterlight*(.036+.387*silver+.124*streak+.46*fleck)*(.68+.41*(dawn+dusk));
+  c+=glitter*waterlight*(.036+.387*silver+.124*streak+.46*fleck)*(.68+.41*(dawn+dusk))*(1.-.91*page);
   c=mix(c,horizonInk,range*smoothstep(5.,19.,length(p))*(.157*dawn+.094*dusk)*(.79+.21*wave));
   // The beacon sweeps across the open lake. Its light breaks on individual
   // wavelets at the same azimuth as the rotating glass above the quay.

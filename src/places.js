@@ -311,16 +311,76 @@ function townNotice(x,y,z,text,caption,edge,width=1.644,yaw=0){
  if(yaw){townTurn(start,x,z,yaw,heading);townTurn(P.length,x,z,yaw,detail)}
 }
 
+// At street height a path; from above, two banks and a fan of steps.
+// This shape is shared with crossing logic. The left curb leaves a dry
+// landing at the old mailbox lookout (-4.42, 3.12).
+const quayLip=x=>2.16-.43*sin(.46*x)+1.34*sm((-x-2.47)/1.72)+.162*cos(1.6*x)
+const bridgeCentre=z=>-1.29-.198*(z-2.25)
+const footbridgeRise=z=>.274*sin(PI*clamp((z-1.26)/8.36))
+const onQuay=(x,z)=>z<=quayLip(x)-.06||z>=8.9||abs(x)>9.64||abs(x-bridgeCentre(z))<1.69
+function publicQuay(){
+ const saveSeed=seed;seed=351417
+ draw(new T.PlaneGeometry(20.3,8).rotateX(-PI/2).translate(0,-.52,5.32),
+  `varying vec3 W;void main(){W=position;gl_Position=projectionMatrix*viewMatrix*vec4(W,1.);}`,
+  `varying vec3 W;void main(){
+   vec2 p=W.xz;
+   float f=noise(p*vec2(.63,2.)+vec2(time*.159,-time*.107));
+   float edge=p.y-2.16+.43*sin(.46*p.x)-1.34*smoothstep(2.47,4.19,-p.x)-.162*cos(1.6*p.x);
+   float span=abs(p.x+1.29+.198*(p.y-2.25))-2.02;
+   float bank=min(edge,min(8.84-p.y,span));
+   vec3 lake=mix(vec3(.144,.522,.634),vec3(.225,.773,.891),smoothstep(.17,.68,bank));
+   lake+=vec3(.19,.14,.04)*smoothstep(.55,.661,f);
+   lake+=vec3(.429,.448,.446)*(1.-smoothstep(.04,.11,abs(bank-.45+.153*f)));
+   lake+=vec3(.28,.268,.267)*smoothstep(.735,.79,f);
+   gl_FragColor=vec4(atmosphere(light(lake),W),1.);
+  }`)
+ function curb(x1,z1,x2,z2,low=false){
+  const a=-Math.atan2(z2-z1,x2-x1),w=hypot(x2-x1,z2-z1),x=(x1+x2)*.5,z=(z1+z2)*.5
+  box(x,-.324,z,w+.028,.62,.43,low?0x82938d:0xa19e82,[0,a,0])
+  box(x,.016,z,w-.016,.169,.512,pick([0xead3aa,0xf7e8ca,0xd9c8b0,0xe2d5b7]),[0,a,0])
+ }
+ for(let i=0;i<24;i++){
+  const x=(i-12)*.81,q=x+.81
+  if(abs((x+q)*.5-bridgeCentre(quayLip(x)))>1.94)curb(x,quayLip(x),q,quayLip(q))
+  if(abs((x+q)*.5-bridgeCentre(8.79))>1.92)curb(x,8.79,q,8.79)
+ }
+ for(let j of [-1,1]){
+  const x=j*9.66,z0=quayLip(x)
+  for(let i=0;i<7;i++)curb(x,lerp(z0,8.79,i/7),x,lerp(z0,8.79,(i+1)/7))
+ }
+ // A short bridge, with inset honey-coloured kerbs. No rail follows
+ // the dry edge of the path, so walkers may step off on either side.
+ const yaw=-Math.atan(.198),B=footbridgeRise
+ for(let i=0;i<17;i++){
+  const z=1.55+.487*i,x=bridgeCentre(z),h=B(z)
+  box(x,h-.394,z,4.08,.782,.526,0xa89070,[0,yaw,0])
+  box(x,h+.029,z,3.86,.122,.482,pick([0xf6deb2,0xf2d9a8,0xffe7bc,0xf9e6c5]),[0,yaw,0])
+  for(let j of [-1,1]){
+   const X=x+j*1.92,Z=z+j*.38
+   box(X,h+.058,Z,.414,.32,.512,0x968578,[0,yaw,0])
+   box(X,h+.237,Z,.476,.13,.498,0xf7e1bc,[0,yaw,0])
+   if(i%4===1){
+    cyl(X,h+.234,Z,.206,.524,0xcdb398,0,.188,8)
+    cyl(X,h+.73,Z,.236,.146,0xffe7be,0,.24,8)
+    orb(X,h+.93,Z,.182,.148,.182,0xe3af56)
+   }
+  }
+ }
+ for(let [x,z,s] of [[-6.12,5.483,.39],[-6.705,5.294,.241],[2.76,3.327,.44],[3.506,3.03,.354],[3.91,3.56,.222],[6.63,5.05,.293],[6.82,5.7,.216]]){
+  const a=x*1.85
+  let g=new T.CylinderGeometry(s,s,.048,20,1,false,a,tau-.54)
+  geom(g,v(x,-.471,z),unit,x>3.5?0x6baf39:0x80bf35)
+  if(s>.33){
+   for(let i=0;i<7;i++)orb(x+.096*sin(i*.897),-.391,z+.096*cos(i*.897),.057,.069,.108,0xfffcde,[.33,i*.897,.04])
+   orb(x,-.328,z,.069,.057,.069,0xffbb2e)
+  }
+ }
+ seed=saveSeed
+}
 function ground(kind=0){
+ if(kind===0)publicQuay()
  draw(new T.PlaneGeometry(85,85).rotateX(-PI/2),`varying vec3 W;void main(){W=position;gl_Position=projectionMatrix*viewMatrix*vec4(W,1.);}`,`
  varying vec3 W;uniform float kind;
- // Petal rosette in floor coordinates. Fade the fine linework at a distance
- // instead of letting grout or the compass vanish into a shimmering grid.
- float townBlossom(vec2 q,float n,float spread){
-  float a=atan(q.y,q.x),d=length(q);
-  float petal=.708-.228*cos(n*a),aa=max(.019,fwidth(d));
-  return 1.-smoothstep(petal-spread-aa,petal-spread+aa,d);
- }
  void main(){
   vec2 p=W.xz,q=p+vec2(0.,3.8);
   float d=length(q),a=atan(q.y,q.x);
@@ -330,52 +390,35 @@ function ground(kind=0){
   float occ=shade(p)*(.59+.41*sunOcclusion(W));
   vec3 raw=vec3(.963,.869,.717);
   if(kind==0.||kind==2.){
-   // Smaller stones on the lane, larger hand-cut blocks approaching the plaza.
-   vec2 u=p*vec2(.82,1.08)+.103*vec2(noise(p*.83),noise(4.1-p*.89));
-   vec2 grid=floor(u),f=fract(u);float da=5.,db=5.,seed=0.;
-   for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
-    vec2 o=vec2(float(i),float(j)),id=grid+o;
-    vec2 offset=o+.24+.52*vec2(hash(id),hash(id+18.13))-f;
-    float e=dot(offset,offset);
-    if(e<da){db=da;da=e;seed=hash(id-8.91);}else db=min(e,db);
-   }
-   float gap=sqrt(db)-sqrt(da);
-   vec3 peb=mix(vec3(.908,.783,.656),vec3(1.,.945,.816),seed);
-   float aa=clamp(fwidth(gap)*.56,.007,.085);
-   raw=mix(vec3(.803,.671,.567),peb+.038*(1.-smoothstep(.047,.178,gap)),smoothstep(.021-aa,.048+aa,gap));
-   if(kind==0.){
-    float k=d*1.76,section=floor(k),wedges=4.*floor(.5+section*1.37);
-    vec2 tile=vec2((a/6.283185+.5)*wedges+.5*mod(section,2.),k);
-    float seed=hash(floor(tile));
-    float joint=.5-max(abs(fract(tile.x)-.5),abs(fract(tile.y)-.5));
-    vec3 marble=mix(vec3(.91,.762,.55),vec3(1.,.93,.738),seed);
-    if(section==5.||section==10.)marble=mix(vec3(.227,.518,.57),vec3(.326,.625,.624),seed);
-    if(section==8.)marble=mix(vec3(.886,.623,.28),vec3(.978,.817,.456),seed);
-    marble*=1.-.184*(1.-smoothstep(.009,.053,joint))*fine+.034*(1.-smoothstep(.051,.113,joint));
-    raw=mix(marble,raw,smoothstep(6.775,6.86,d));
-    float trim=min(abs(d-3.46),abs(d-5.617));
-    raw=mix(raw,vec3(.986,.761,.442),.82*(1.-smoothstep(.022,.049+pix*.46,trim)));
-    float s=6.283185/12.,angle=mod(a+s*.5,s)-s*.5;
-    vec2 motif=vec2(sin(angle)*d,cos(angle)*d-4.032);
-    float flower=townBlossom(motif/.395,5.,.0);
-    raw=mix(raw,vec3(.773,.374,.148),.67*flower);
-    raw=mix(raw,vec3(1.,.939,.734),.95*(1.-smoothstep(.064,.108,length(motif))));
-    // Twelve brass hour marks run around the pool. A transient wash on
-    // the near stones follows the disturbed water, not the camera.
-    vec2 hand=vec2(sin(angle)*d,cos(angle)*d-5.964);
-    float line=abs(hand.x)*.62+abs(hand.y);
-    raw=mix(raw,vec3(.989,.83,.444),1.-smoothstep(.184,.209+pix*.42,line));
-    raw=mix(raw,vec3(.21,.365,.417),1.-smoothstep(.076,.096+pix*.42,line));
-    float wet=(1.-smoothstep(2.68,3.85,d))*(.58+.42*noise(p*3.));
-    float ripple=.5+.5*sin(19.*d+4.8*sin(13.*a+.88*time)-3.66*time);
-    raw+=vec3(-.11,.044,.123)*wet+wet*.15*ripple*ripple;
-    float lit=night+.37*dusk+.21*dawn;
-    raw+=vec3(.03,.248,.337)*lit*wet;
-   }else{
-    // A mint apron of small pavers beneath the street's semicircular benches.
-    float s=length(p-vec2(.14,1.56));
-    float t=1.-smoothstep(.27,.31+pix,abs(s-3.358));
-    raw=mix(raw,raw*vec3(.772,1.005,1.037),.56*t);
+   // A broad paint-fill rather than a procedural grid. The tiny oval
+   // scuffs are grouped on the road, not spread evenly over every surface.
+   bool square=kind==0.;
+   float lip=2.16-.43*sin(.46*p.x)+1.34*smoothstep(2.47,4.19,-p.x)+.162*cos(1.6*p.x);
+   if(square&&p.y>lip&&p.y<8.79&&abs(p.x)<9.66)discard;
+   float n=noise(.51*p)+.183*noise(p*2.);
+   vec3 field=mix(vec3(.475,.747,.254),vec3(.673,.848,.301),smoothstep(.481,.65,n));
+   vec3 dust=square?vec3(.951,.744,.397):vec3(.979,.832,.581);
+   float lawn=square?min(6.14+.551*sin(p.x*.7)-d,8.84-abs(p.x)):5.29-abs(p.y-.86+.73*sin(.448*p.x));
+   if(square){
+    lawn=max(lawn,2.44-abs(p.x+1.29+.198*(p.y-2.25)));
+    lawn=max(lawn,1.77-abs(p.y+4.73+.33*sin(.89*p.x)));
+    lawn=max(lawn,1.84-abs(p.x+.31*sin(.57*p.y)));
+   }else lawn=max(lawn,2.56-abs(p.x-.31*sin(.76*p.y)));
+   lawn+=1.21*(n-.498);
+   vec2 cell=p*vec2(.977,1.49)+.15*noise(p);
+   vec2 g=floor(cell);float k=hash(g);
+   vec2 bump=fract(cell)-vec2(.26+.48*k,.265+.47*hash(g+3.));
+   float mark=length(bump*vec2(.89,1.21));
+   dust*=.987+.038*smoothstep(.375,.747,n);
+   dust+=vec3(.063,.079,.078)*(1.-smoothstep(.109,.151+pix,mark))*step(.72,k);
+   dust-=vec3(.087,.073,.067)*(1.-smoothstep(.019,.061+pix,length(bump+vec2(.164,.089))))*step(.52,k);
+   field*=.876+.124*smoothstep(.01,.19,-lawn);
+   raw=mix(field,dust,smoothstep(-.046,.046,lawn));
+   raw*=1.-.189*(1.-smoothstep(.027,.135+pix,abs(lawn)));
+   if(square){
+    float band=abs(d-3.16);
+    raw=mix(raw,mix(vec3(.714,.576,.367),vec3(.997,.886,.619),smoothstep(.024,.072,abs(sin(11.*a)))),1.-smoothstep(.22,.26,band));
+    raw*=1.-.18*(1.-smoothstep(.118,.287,abs(lip-p.y)))*step(abs(p.x),9.66);
    }
   }else if(kind==1.){
    vec2 uv=p*.827,f=abs(fract(uv)-.5);
@@ -715,33 +758,252 @@ function plazaBalloon(x,y,z){
  })
 }
 function plaza(){
- ground();castle();fountain(0,-3.8)
- box(0,.025,-8.523,2.74,.045,3.864,0xb72f16,null,7)
+ // Village deed: paper, oak & slate. The plaza is a civic courtyard. The
+ // castle is across it, beyond a walk-through clock, not its entire facade.
+ ground();fountain(0,-3.8)
+ const creamWall=0xffedbe, brick=0xac422c,teak=0x79452a,lead=0x40546d
+ // A low limestone passage. The negative space through it is real: the
+ // distant keep and rising lane remain visible from the fountain.
+ const z=-11.96
  for(let j of [-1,1]){
-  box(1.303*j,.052,-8.523,.051,.011,3.85,gilt)
-  for(let k=0;k<12;k++)box(j*1.194,.057,-6.78-k*.312,.082,.013,.082,0xffdc77,[0,PI/4,0])
-  for(let i=0;i<3;i++){
-   let a=i*1.275
-   beam(v(-1.092*j,.055,-6.63-a),v(1.092*j,.055,-7.798-a),.019,.019,0xef8151)
+  const X=j*1.936
+  box(X,1.425,z-.95,.993,2.869,2.11,0x948a70)
+  for(let k=0;k<6;k++){
+   const u=X+.031*j*(k%2)
+   box(u,.245+.465*k,z-.9,.944+(k%2)*.068,.449,2.23,k%3===2?0xd0bf9a:0xedd5ae)
   }
-  shop(j*12.18,-7.27,5.829,4.98,j<0?0x317797:0xc2412a)
-  shop(j*13.31,-1.09,5.138,5.382,j<0?0xbe3933:jade)
-  tree(j*9.08,-8.593,4.08);tree(j<0?-9.707:11.426,j<0?2.139:1.044,5.254,false)
+  for(const y of [.21,2.79])box(X,y,z-.892,1.143,.28,2.39,0xf8e4bd)
+  // Pair of little roadside bollards, outside the walking limit.
+  cyl(j*2.46,0,-10.483,.52,.172,0xa5966a,0,.484,8)
+  cyl(j*2.46,.159,-10.483,.372,.39,0xd6ba88,0,.339,8)
+  orb(j*2.46,.661,-10.483,.367,.27,.367,creamWall)
+  block(j*2.46,-10.483,.66)
+  shade(X,z,.98,1.61,.689)
+ }
+ const arch=(r,a)=>[r*cos(a),2.751+r*sin(a)]
+ for(let i=0;i<13;i++){
+  const a=i*PI/13+.002,b=(i+1)*PI/13-.002
+  const R=i===6?2.363:2.22
+  poly([arch(1.48,a),arch(R,a),arch(R,b),arch(1.48,b)],i===6?0xf5b455:i%2?0xffebc2:0xe5c798,z-1.91,i===6?2.39:2.21)
+ }
+ // A timber saddle carries the enamel clock. Its hour and minute hands
+ // follow the four existing light phases, also while the player is walking.
+ const Y=5.208,Z=z+.463
+ poly([[-2.393,2.83],[-2.393,4.34],[-1.31,4.34],[0,6.59],[1.31,4.34],[2.393,4.34],[2.393,2.83],
+    ...Array.from({length:21},(_,i)=>arch(1.575,PI*i/20))],0xdaaa6a,z-1.987,2.033)
+ for(const j of [-1,1]){
+  beam(v(0,6.811,z-.795),v(1.537*j,4.251,z-.795),.229,2.77,0x44625d)
+  beam(v(0,6.841,z+.585),v(1.537*j,4.28,z+.585),.115,.126,0xe7c68c)
+ }
+ for(let [w,d,c] of [[1.361,0,0x70432a],[1.266,.123,0xe6a238],[1.155,.176,lead],[1.028,.226,0xffedad]]){
+  pole(v(0,Y,Z-.66),v(0,Y,Z+d),w,w,c,40,d>.2?2:0)
+ }
+ for(let i=0;i<12;i++){
+  let a=i*PI/6
+  box(.864*sin(a),Y+.864*cos(a),Z+.264,i%3?.064:.116,i%3?.108:.2,.049,lead,[0,0,-a])
+ }
+ const hands=[.824,.557].map((len,i)=>{
+  const m=townMobile(()=>{
+   const w=i?.069:.048
+   poly([[-w,-.136],[-w,len*.749],[-.114,len*.696],[0,len],[.114,len*.696],[w,len*.749],[w,-.136]],lead,0,.033)
+  })
+  m.position.set(0,Y,Z+.301+.054*i);return m
+ })
+ updates.push(()=>{
+  let m=10+10*dawn.value+25*dusk.value+35*night.value
+  hands[0].rotation.z=-m*PI/30
+  hands[1].rotation.z=-(10-4*dawn.value-5*dusk.value+m/60)*PI/6
+ })
+ orb(0,Y,Z+.404,.112,.112,.067,brick)
+ // A glimpse of red gate and small, blue-roofed keeps far up the lane.
+ box(0,1.769,-17.451,6.945,3.581,2.72,0xe8be76)
+ for(let j of [-1,1])townTurret(j*2.89,-17.519,.814,3.841+j*.21,1.974,0x367ba8,false)
+ for(let k=0;k<9;k++)box((k-4)*.822,3.781,-16.202,.58,.592,.581,0xf7db9b)
+ windowAt(.031,.04,-16.084,2.743,3.415,true)
+ for(let k=0;k<5;k++)box(0,.021,-11.875-k,2.492+.236*cos(k),.079,.921,k%2?0xe0c192:0xf3d6a2,[0,.057*sin(k),0])
+ // Village watch. A stair and broad stone landing carry a stepped timber
+ // gable with a tall blue enamel shield; the thumb of the roof bends down.
+ {
+  const x=-7.235,z=-11.457,S=P.length,w=7.01,d=4.643
+  box(x,2.218,z-d/2,w,4.421,d,creamWall)
+  for(let j=0;j<4;j++){
+   box(x,.117+j*.187,z+.889-j*.354,3.322-.092*j,.202,.982,0xb2a98e)
+   box(x,.199+j*.187,z+1.367-j*.354,3.349-.092*j,.076,.095,0xe4d8b8)
+  }
+  for(let k=0;k<3;k++)for(let i=-4;i<=4;i++)
+   box(x+.753*i,.176+k*.31,z+.05,.732,.313,.231,(i+k)%2?0xada28a:0xc8b596)
+  for(let j of [-1,1]){
+   townGlass(x+j*2.287,1.488,z+.086,.92,1.999,0x855037,0x5997bd)
+   box(x+j*3.362,2.479,z+.055,.198,3.914,.26,teak)
+   beam(v(x+j*1.96,.332,z+1.26),v(x+j*1.96,.841,z-.013),.132,.172,lead)
+   for(const k of [0,1])cyl(x+j*1.96,.042+.403*k,z+1.32-k*1.21,.108,.356,lead)
+  }
+  townDoor(x,.832,z+.079,2.322,2.68,teak,0xaa5533)
+  // Tile courses drawn across a shallow pitched roof, not another hemisphere.
+  const h=4.026
+  poly([[x-w*.5,h],[x-.18,6.618],[x+w*.5,h]],0xe27442,z-d,d+.044)
+  for(let j of [-1,1]){
+   for(let k=0;k<6;k++){
+    const pt=f=>v(x-.177+j*(3.94+.177*j)*f,6.729-2.527*f-.181*sin(f*PI),z-2.079)
+    beam(pt(k/6),pt((k+1.129)/6),.232,5.821,k%2?0xb83c25:0xd45032)
+   }
+   beam(v(x-.179,6.824,z+.822),v(x+3.932*j,4.036,z+.822),.192,.221,teak)
+  }
+  box(x-.183,6.84,z-2.072,.393,.222,5.96,0xff9b5e)
+  const shield=[[-1.271,.886],[0,1.145],[1.271,.886],[1.14,-.025],[.779,-.597],[0,-1.059],[-.779,-.597],[-1.14,-.025]]
+  for(const [s,b,c] of [[1,0,0x6b3727],[.914,.107,0xffbf36],[.752,.167,0x245590]])
+   poly(shield.map(([u,y])=>[u*s,y*s]),c,z+.633+b,.195,0,x,4.72)
+  star(x,4.843,z+1.029,.687,0xffd142)
+  for(const j of [-1,1])beam(v(x+1.157*j,3.609,z+.157),v(x+1.157*j,3.609,z+.962),.187,.138,teak)
+  townPanel(x,3.599,z+1,3.289,.923,.225,.23,0x135076)
+  const sign=townInk('警署',x,3.618,z+1.147,2.434,1.047,'#ffeaa6','#203a55')
+  townTurn(S,x,z,.238,sign)
+  shade(x,z,5.036,2.227,.7)
+ }
+ // Low first-aid lodge. A blue-green observation lantern looks toward the hills,
+ // the octagonal bay and the ward fold toward the lane.
+ {
+  const x=6.812,z=-12.354,S=P.length
+  box(x,1.944,z-2.34,6.982,3.912,4.762,0xfff4d9)
+  for(const j of [-1,1]){
+   const X=x+j*2.571
+   townGlass(X,.875,z+.117,1.014,2.047,0x336b78,0x8dd9ea)
+   for(let t=0;t<3;t++){
+    box(X+.564*(j>0?1:-1),3.171+.189*t,z+.122,.573-.072*t,.103,.155,0x4897a1)
+   }
+  }
+  for(let [y,h,c] of [[.14,.28,0x658697],[.393,.182,0xacccd0],[3.728,.336,0x3e8492],[3.95,.184,0xfffcde]])
+   townPanel(x,y,z-2.271,7.331,h,4.956,.12,c)
+  for(const j of [-1,1]){
+   for(let i=0;i<5;i++){
+    const t=i/5,span=5.076-2.322*t
+    const a=v(x-3.68+1.184*t,3.999+1.68*t,z-2.301+j*span*.5)
+    const b=v(x+3.68-1.184*t,3.999+1.68*t,z-2.301+j*span*.5)
+    beam(a,b,.275,.685,j>0?(i%2?0x5db7ad:0x469d99):0x38878d)
+   }
+  }
+  // Closed roof under rolled painted ribs, with a projecting porch over it.
+  const lid=new T.CylinderGeometry(3.311,5.07,1.526,4,1,false,PI/4)
+  geom(lid,v(x,4.635,z-2.292),v(1.058,1,.72),0x418c90)
+  box(x,5.432,z-2.291,5.038,.188,3.394,0x4bb3a9)
+  poly([[-1.744,0],[1.744,0],[1.746,3.662],[.214,5.561],[-.204,5.561],[-1.744,3.662]],0xfbf0ca,z-.323,1.412,0,x)
+  for(const j of [-1,1]){
+   beam(v(x,5.704,z+.384),v(x+2.025*j,3.642,z+.384),.232,2.181,0x286473)
+   box(x+1.549*j,1.853,z+1.111,.196,3.841,.205,0x74aaa5)
+  }
+  const lintel=z+1.208
+  townPanel(x,1.501,lintel,2.579,2.949,.173,.174,0x1a4d50)
+  for(const j of [-1,1]){
+   const u=x+j*.561
+   townPanel(u,1.455,lintel+.136,1.086,2.715,.119,.095,0x36a293)
+   townPanel(u,1.984,lintel+.229,.828,1.199,.082,.151,0x94dbed,8)
+   townPanel(u,.674,lintel+.214,.818,.919,.071,.057,0x237969)
+   for(let k=0;k<3;k++)box(u,.469+.162*k,lintel+.262,.617,.066,.053,0x59b6aa)
+   box(u,1.963,lintel+.288,.887,.074,.071,0xc3edf1)
+   pole(v(x+j*.233,1.162,lintel+.354),v(x+j*.233,1.501,lintel+.354),.042,.042,0xffda69)
+  }
+  // The ward ends in an octagonal bay with an open lantern above it.
+  const X=x+3.548,B=z-1.363
+  cyl(X,.01,B,1.51,3.883,0xf5eedb,0,1.396,8)
+  for(const [y,r,h,c,end] of [[0,1.57,.282,0x7092a2,1.57],[3.91,1.68,.19,0x29616b,1.68],[4.09,1.68,1.8,0x398881,.814],[5.89,.881,.09,0x2e6264,.872],[6,.691,1.145,0xffed91,.688],[7.14,.912,.26,0x48978d,.806],[7.38,.811,1.262,0x34857e,.047]])
+   cyl(X,y,B,r,h,c,y===6?8:0,end,8)
+  for(let i=0;i<8;i++){
+   const a=i*PI*.25
+   cyl(X+.698*sin(a),5.917,B+.698*cos(a),.069,1.22,0x286370,0,.076,6)
+   if(i===0||i===1||i===7){
+    const beg=P.length
+    townPanel(X,1.871,B+1.416,.674,1.631,.082,.305,0x397476)
+    townPanel(X,1.871,B+1.477,.521,1.478,.069,.249,0x89d0e6,8)
+    box(X,1.981,B+1.521,.609,.108,.07,0xd7ebd1)
+    townTurn(beg,X,B,a)
+   }
+  }
+  orb(X,8.61,B,.171,.195,.171,0xf5bc49)
+  heart(x,4.15,z+1.127,.893,0x963f33)
+  heart(x,4.154,z+1.28,.792,0xe04424)
+  for(let j of [0,1])box(x,4.173,z+1.576,j?.656:.186,j?.186:.656,.075,0xfff9de)
+  townPanel(x,3.043,z+1.546,3.255,.783,.181,.201,0x34776c)
+  const sign=townInk('爱心医院',x,3.059,z+1.664,3.051,.906,'#fff8ce','#1e544b')
+  townTurn(S,x,z,-.186,sign);shade(x,z+.793,4.537,2.462,.76)
+ }
+ // Postal counter on the former kiosk's exact footing. An envelope flap
+ // frames the service window. Below it a stack waits for the afternoon run.
+ {
+  const x=7.47,z=-6.37,S=P.length
+  shade(x,z,2.235,1.851,.808);block(x,z,1.764)
+  box(x,1.34,z-.275,2.79,2.677,1.322,0x16715b)
+  for(let j of [-1,1]){
+   cyl(x+1.282*j,.023,z+.468,.089,2.73,0x783b19)
+   beam(v(x,3.849,z-.118),v(x+1.772*j,2.429,z-.118),.206,2.342,0xc13f21)
+  }
+  poly([[-1.716,0],[0,1.44],[1.716,0]],0xffcb70,z-1.104,1.937,0,x,2.453)
+  townPanel(x,1.838,z+.421,2.379,1.416,.189,.103,0x8b572d)
+  townPanel(x,1.868,z+.531,2.111,1.203,.045,.073,0xf3d495)
+  for(let j of [-1,0,1])box(x+j*.686,1.863,z+.609,.057,1.198,.083,teak)
+  for(let k=0;k<3;k++)box(x,1.427+.431*k,z+.624,2.177,.066,.087,teak)
+  townPanel(x,1.117,z+.611,3.038,.201,.851,.098,teak)
+  for(let k=0;k<4;k++)box(x-.664+.054*sin(k),1.253+.072*k,z+.81,.604,.066,.387,k%2?0xfffbde:0xfcce86,[0,.14*sin(k),0])
+  townPanel(x,2.427,z+.959,2.361,.655,.164,.193,0x19513e)
+  const sign=townInk('邮局',x,2.427,z+1.05,1.678,.775,'#ffdf6c','#264f30')
+  box(x,3.102,z+.919,1.212,.637,.098,0xfff4cc)
+  for(let j of [-1,1])beam(v(x+.59*j,3.42,z+.98),v(x,3.076,z+.98),.063,.047,brick)
+  townTurn(S,x,z,-.633,sign)
+ }
+ // The book-swap shelter has a low pitched awning and dog-eared books.
+ {
+  const x=8.54,z=-2.06,S=P.length
+  block(x,z,1.764);shade(x,z,2,1.128,.721)
+  box(x,1.018,z-.219,2.552,1.996,.459,teak)
+  for(const j of [-1,1])box(x+j*1.241,1.046,z+.018,.176,2.098,.914,0x36675a)
+  for(let k=0;k<3;k++){
+   box(x,.34+.801*k,z+.076,2.777,.104,1.078,0xad733c)
+   if(k===2)break
+   for(let i=0;i<(k?8:6);i++){
+    const h=.449+.176*cos(7.3*i+5*k)
+    box(x-1+i*.203,.403+.801*k+h*.5,z+.308,.188,h,.353,[0x57959e,0xd86c32,0xe3b841,0x547156][(i+3*k)%4])
+    box(x-1+i*.203,.492+.801*k,z+.499,.132,.049,.033,0xffde89)
+   }
+  }
+  for(let j of [-1,1])beam(v(x,2.665,z+.033),v(x+j*1.57,1.982,z+.033),.143,1.641,0x326b61)
+  poly([[-1.477,0],[0,.671],[1.477,0]],0x579054,z-.152,.818,0,x,1.96)
+  townTurn(S,x,z,-.754)
+ }
+ // Framing is intentionally uneven. Only one large foreground canopy.
+ for(let j of [-1,1]){
+  const F=j<0?-9.707:11.426
+  tree(F,j<0?2.139:1.044,j<0?4.756:3.192,false)
+  const x=j*9.08
+  block(x,-8.593,.89)
+  for(let k=0;k<3;k++)bush(x+j*(k-.81)*.61,.371,-8.588-.25*k,.61,false)
   for(let a of [2.1,-3.71,-8.42]){
-   if(j>0&&a===-3.71)lightPost(5.038,-5.757,2.983)
-   else lightPost(j*(a>0?7.28:6.29),a,3.38)
-   if(a!==-3.71)planter(j*(a>0?8.094:7.64),a,1.03)
+   const x=j*(a>0?7.28:6.29)
+   if(a===2.1&&j<0)lightPost(x,a,2.846)
+   else if(j>0&&a===-3.71)lightPost(5.038,-5.757,2.263)
+   else{block(x,a,.4);bush(x,.235,a,.361,false)}
+   if(a!==-3.71){
+    const u=j*(a>0?8.094:7.64)
+    block(u,a,1.17);bush(u,.483,a,.776,false)
+   }
   }
-  for(let i=0;i<6;i++)bush(j*(4.86+i*.86),.479,4.39,.84)
-  for(let i=0;i<3;i++)planter(j*(5.95+i*.97),-9.49,.64)
-  for(let i=0;i<2;i++){let x=j*(4.23+i*2.8);lightPost(x,-10.2,2.68)}
-  pennants(v(j*11,8.41,1.7),v(j*3.52,8.46,-11.28),1.72,18)
-  pennants(v(j*13,6.84,-7.1),v(j*5.31,6.21,-11.5),1.31,12)
+  for(let i=0;i<4;i++)bush(j*(10.48+i*.963),.384,4.39+.247*sin(i*3+j),.72,false)
+  for(let i=0;i<3;i++){
+   const u=j*(5.95+i*.97)
+   block(u,-9.49,.78);bush(u,.381,-9.49,.66,false)
+  }
+  lightPost(j*4.23,-10.2,2.75)
+  block(j*7.03,-10.2,.4);bush(j*7.03,.231,-10.2,.371,false)
  }
  oldPost(-4.78,-1.034)
- squareKiosk(7.47,-6.37,false);squareKiosk(8.54,-2.06,true)
- plazaBalloon(-6.343,8.185,-4.872)
- // Markers remain on tall props; the walkable rings sit clear of the stalls.
+ plazaBalloon(-11.81,6.739,-4.536)
+ for(const [x,z,u,t] of [[-11.53,-7.286,1,'雪山'],[10.142,-5.078,-1,'淘淘乐街']]){
+  const S=P.length
+  cyl(x,.025,z,.102,2.071,teak,6,.107,9)
+  poly([[-1,.308],[.765,.308],[1.11,0],[.765,-.308],[-1,-.308]].map(([x,y])=>[-u*x,y]),0xc88440,z+.074,.173,6,x,1.647)
+  const sign=townInk(t,x+.035*u,1.65,z+.261,1.541,.695,'#fff7cf','#72371e')
+  townTurn(S,x,z,.357*u,sign)
+ }
+ // Keep peripheral tree positions stable when a civic detail changes.
+ seed=3863488406
  way(1,0,2.06,-11.46);way(2,6.873,2.145,-5.345);way(3,-11.56,1.51,-7.04)
 }
 
@@ -1728,20 +1990,223 @@ function littleGreen(){
  }
 }
 function street(){
+ // Village deed: paper, oak & slate. Three different trades, three different
+ // roofs. Leave a clear alley between the tailor and the glass house.
  ground(2)
- tradeShop(true);tradeShop(false);conservatory();beanCabinet();littleGreen()
- laneTradeCrests();laneSwallow()
- laneAwning(0,3.612,-7.693,4.78,11,0xdd320d)
- laneAwning(-7.1,3.283,-8.389,4.883,9,0x228e68)
- for(let j of [-1,1])laneAwning(6.36+j*1.97,2.84,-8.039,1.945,5,0x329329)
- for(let j of [-1,1]){
-  shop(j*12.73,-3.01,5.48,5.065,j<0?0x3a8184:0xea6147)
-  tree(j*9.57,1.54,5.46,false)
-  planter(8.52*j,-4.12,.918)
-  for(let z of [-4.64,.82])lightPost(j>0&&z<0?9.516:j*7.96,z,3.141)
-  for(let z of [-.93,2.79])planter(j*7.58,z,.922)
-  for(let i=0;i<4;i++)bush(j*(5.87+i*.873),.43,4.89,.816)
+ const oak=0x80451e,steel=0x365574,creamTile=0xffdfa5
+ // The repair counter is a reclaimed carpenter's loft. The side stair and
+ // awning pitch toward the street while the tall gable follows the hill.
+ {
+  const x=-8.114,z=-8.994,S=P.length
+  const section=[[-2.721,.028],[2.908,.028],[2.857,3.693],[-.317,6.783],[-2.721,3.61]]
+  poly(section,0xffcd78,z-4.246,4.267,0,x)
+  for(let i=0;i<2;i++)for(let k=0;k<8;k++)
+   box(x-2.353+.682*k,.166+.269*i,z+.067,.666,.254,.176,k%2?0xafa98c:0xd0b99a)
+  // Woven terracotta shingles overlap from the eave toward the ridge.
+  for(let j of [-1,1]){
+   const edge=j===1?3.263:-3.114
+   const knot=(f,w)=>v(x+lerp(-.315,edge,f),6.91-3.547*f-.093*sin(PI*f),z+w)
+   for(let i=0;i<7;i++){
+    let a=i/7,b=(i+1.196)/7
+    beam(knot(a,-2.084),knot(b,-2.084),.207,5.493,i%2?0xb43f28:0xc74e33)
+    for(let k=0;k<9;k++){
+     const h=-4.558+k*.609
+     let p=knot((i+.921)/7,h)
+     orb(p.x,p.y+.039,p.z,.246,.145,.301,k%3?0xd05a36:0xe67548,[0,0,-.655*j])
+    }
+   }
+   beam(knot(0,.673),knot(1.033,.673),.399,.186,oak)
+   beam(knot(0,.781),knot(1.033,.781),.199,.116,creamTile)
+   box(x+2.599*j,1.941,z+.057,.282,3.902,.269,oak)
+  }
+  pole(v(x-.315,6.918,z-4.948),v(x-.315,6.918,z+.929),.171,.183,0xe5834a,12)
+  for(let i=0;i<3;i++){
+   const X=x-2.136+i*.943
+   box(X,1.866,z+.141,.726,2.114,.132,oak)
+   box(X,1.863,z+.226,.578,1.946,.111,0x80ccee,null,8)
+   for(const k of [1.408,2.242])box(X,k,z+.303,.682,.092,.078,0xffe197)
+  }
+  townPanel(x+1.622,1.546,z+.169,1.651,3.046,.168,.211,oak)
+  for(let k=-2;k<=2;k++)box(x+1.622+.265*k,1.516,z+.289,.252,2.79,.073,k%2?0xb45924:0xbd6e32,null,6)
+  townPanel(x+1.622,2.124,z+.344,1.106,.894,.137,.153,0xffdfa5)
+  townPanel(x+1.622,2.124,z+.438,.983,.787,.074,.153,0x82c3d4,8)
+  orb(x+1.223,1.397,z+.381,.077,.087,.099,0xffc43d)
+  // Separate street stair wraps around the side still visible in a short shot.
+  for(let i=0;i<10;i++){
+   const h=.217*(i+1),Z=z+1.501-i*.415
+   box(x-3.341,h*.5,Z,1.479,h,.427,0xbc966e)
+   box(x-3.341,h,Z,1.545,.087,.438,creamTile)
+   if(i%3===0)cyl(x-4.019,h,Z,.083,.625,oak,0,.07,7)
+  }
+  pole(v(x-4.019,.869,z+1.519),v(x-4.019,2.841,z-2.254),.091,.091,oak)
+  box(x-3.345,1.102,z-3.19,1.611,2.179,1.549,0xc68d50)
+  townGlass(x-.289,4.491,z+.053,1.081,1.275,0x784626,0x6aaab8)
+  for(let j of [-1,1])box(x-.288+j*.873,4.93,z+.223,.357,1.064,.127,0x4e8f80)
+  // A tool rack, not another advertisement: two bronze hooks carry the board.
+  const B=x+.396
+  for(let j of [-1,1]){
+   beam(v(B+j*1.187,4.199,z),v(B+j*1.187,4.199,z+1.243),.142,.126,oak)
+   rim(B+j*1.187,4.073,z+1.204,.174,.049,0x6b4630,0,false)
+  }
+  townPanel(B,3.558,z+1.177,3.956,1.042,.212,.175,0x673b24)
+  townPanel(B,3.564,z+1.307,3.812,.921,.158,.141,0xe4ab58)
+  const sign=townInk('道具店',B+.344,3.59,z+1.399,2.664,1.107,'#fff6c3','#834018',.017)
+  const U=B-1.262
+  pole(v(U-.285,3.34,z+1.544),v(U+.203,3.873,z+1.548),.071,.062,oak,10)
+  townPanel(U+.16,3.779,z+1.599,.62,.257,.132,.08,steel,0,[0,0,-.741])
+  townPanel(U+.12,3.811,z+1.674,.556,.096,.062,.031,0x92bed3,0,[0,0,-.741])
+  // A compact outdoor worktable, a vice and a row of cut wood.
+  box(x-1.224,.74,z+.589,2.441,.195,.974,oak)
+  for(let j of [-1,1])box(x-1.224+j*.954,.391,z+.643,.221,.779,.569,0x8c592c)
+  box(x-1.937,.961,z+.773,.532,.268,.364,steel)
+  for(let j of [-1,1])box(x-1.937+j*.146,1.114,z+.772,.126,.182,.345,0x688091)
+  for(let k=0;k<3;k++)box(x-.706,.904+k*.123,z+.673,1.223,.108,.501,k%2?0xbf6b3a:0xeaad62,[0,k*.106,0])
+  townTurn(S,x,z,.334,sign)
+  shade(x,z,4.837,3.346,.761,-.334)
  }
+ // Tailor's atelier: the green felt roof is pleated around a broad spool.
+ // A single edge of yellow paper carries the shop name; no crest-filled arch.
+ {
+  const z=-9.579
+  box(0,1.937,z-2.442,5.873,3.917,4.902,0xffe0a3)
+  for(const j of [-1,1]){
+   const x=j*2.059
+   townPanel(x,1.803,z+.072,1.338,2.712,.184,.329,0x88472d)
+   townPanel(x,1.792,z+.173,1.156,2.492,.094,.266,0x75c7de,8)
+   box(x,2.493,z+.248,1.244,.126,.083,0xffecbc)
+   box(x,1.717,z+.271,.093,2.464,.099,0xffecbc)
+   box(x,.486,z+.226,1.531,.156,.495,oak)
+   // Two samples hung in the windows: a blue coat and a vermilion jacket.
+   const dye=j<0?0x294f96:0xba3a27,at=z+.341
+   const coat=[[-.219,.497],[-.487,.337],[-.523,-.131],[-.377,-.181],[-.282,.081],[-.332,-.457],[.332,-.457],[.282,.081],[.377,-.181],[.523,-.131],[.487,.337],[.219,.497],[0,.364]]
+   pole(v(x,2.561,at),v(x,2.238,at),.026,.032,oak,6)
+   for(const b of [-1,1])beam(v(x,2.284,at),v(x+.362*b,2.049,at),.052,.05,0x924718)
+   poly(coat,dye,at+.011,.063,7,x,1.687)
+   for(const b of [-1,1])poly([[0,.35],[.162*b,.209],[.255*b,.434],[.142*b,.524]],0xffe5a5,at+.085,.033,0,x,1.687)
+   for(let k=0;k<3;k++)orb(x,1.812-k*.186,at+.113,.039,.042,.032,0xffc433)
+   for(let k=0;k<3;k++)townPanel(x-.027+.064*cos(3*k),.657+.156*k,at+.049,.826,.151,.233,.066,[0xffcb4f,0xfff2d7,dye][k],7)
+  
+   townReed(j*2.567,-7.923,3.995,0xffe8b5)
+   beam(v(j*2.567,3.713,z+.123),v(j*2.567,3.713,-7.923),.242,.184,0x9f582a)
+  }
+  // Glazed double door with two crossing bands of thread and a brass pull.
+  townPanel(0,1.621,z+.117,2.553,3.199,.213,.23,0x895022)
+  for(let j of [-1,1]){
+   const x=.551*j
+   townPanel(x,1.57,z+.296,1.051,2.944,.139,.154,0xa36023)
+   for(const t of [0,1])townPanel(x,1.434+t*.962,z+.381,.812,.828,.113,.126,0x7bc3cc,8)
+   for(const k of [0,1])box(x,1.434+.961*k,z+.447,.081,.816,.051,0xf9d992)
+   townPanel(x,.535,z+.421,.802,.632,.103,.072,0x82431e)
+   orb(j*.193,1.071,z+.543,.087,.086,.086,0xffbd2d)
+  }
+  for(let i=0;i<3;i++)box(0,.036+i*.062,z+1.251-i*.324,3.099-.313*i,.093,.895,i%2?0xdabb82:0xf6dcac)
+  // Build two creased, pitched planes and turn their ends up like folded felt.
+  const fold=(j,t,w)=>v(j*3.564*t,6.241-2.142*t-.37*sin(PI*t)+.143*cos(w*.846),z+w)
+  poly([[-3.314,3.735],[.012,6.231],[3.314,3.735]],0x4d9774,z-4.956,5.543)
+  for(const j of [-1,1]){
+   for(let k=0;k<6;k++){
+    const w=.899-1.074*k
+    for(let i=0;i<5;i++){
+     const a=fold(j,i/5,w),b=fold(j,(i+1.12)/5,w)
+     beam(a,b,.215,1.131,k%2?0x227762:0x31876d)
+    }
+    const a=fold(j,1,w)
+    orb(a.x,a.y-.028,a.z,.167,.139,.552,0x245d53)
+   }
+   const line=Array.from({length:13},(_,i)=>fold(j,i/12,1.497))
+   curve(line,.131,.148,0x195b58,16,7)
+   curve(line.map(p=>p.clone().add(v(0,.089,.097))),.062,.068,0x97ca89,16,6)
+   // Uneven reels of cotton, with the kite tied to the taller one.
+   const x=j*2.582,y=4.526,R=j<0?.527:.425,h=j<0?2.179:1.426
+   cyl(x,y,-8.632,R,h,j<0?0x1e8e93:0xd45129,7,R,20)
+   for(const b of [y,y+h-.139])cyl(x,b,-8.632,R+.099,.169,0xe99c31,0,R+.099,20)
+   for(let i=0;i<5;i++)rim(x,y+h*(i+1)/6,-8.632,R-.016,.04,j<0?0x4cb5ac:0xed7852,7)
+  }
+  pole(v(-2.487,5.737,-8.633),v(-3.087,7.568,-8.63),.044,.051,0x5f5653)
+  orb(-3.087,7.568,-8.63,.134,.121,.133,0xe84221)
+  // The wire hanger and the sign have independent brackets. The line of
+  // the hanger has to clear the writing, even at the close-up camera.
+  const D=-7.42
+  curve([[0,5.916,D],[0,6.506,D],[.431,6.895,D],[.409,7.402,D],[.011,7.599,D],[-.401,7.264,D]],.103,.103,0x6e9eac,19,9)
+  for(let j of [-1,1])curve([[0,5.998,D],[1.147*j,5.593,D],[1.87*j,5.237,D],[1.336*j,5.166,D],[0,5.166,D]],.095,.106,0xf6b335,16,8)
+  for(let j of [-1,1]){
+   beam(v(j*1.494,4.683,D-.417),v(j*1.494,5.341,D-1.391),.132,.113,oak)
+   box(j*1.41,5.071,D-.029,.122,.496,.114,0xe99727)
+   townPanel(j*.906,4.402,D-.222,2.217,1.253,.194,.293,0x9a3e26,0,[0,0,-j*.059])
+   townPanel(j*.906,4.429,D-.109,2.113,1.149,.131,.223,0xde531f,0,[0,0,-j*.059])
+  }
+  townInk('服装店',0,4.427,D+.031,3.679,1.383,'#fff1a7','#873414')
+  laneAwning(0,3.612,-7.693,4.91,9,0xe65c29)
+  // Two buttons hold the pleats instead of a second matching sign.
+  for(let j of [-1,1]){
+   const u=2.177*j,y=4.359+.171*j
+   pole(v(u,y,D-.36),v(u,y,D-.131),.419,.417,0x793911,20)
+   pole(v(u,y,D-.131),v(u,y,D-.061),.364,.364,0xffcb4a,20)
+   for(let k of [-1,1])orb(u+.107*k,y-.037*j*k,D-.03,.057,.068,.039,oak)
+  }
+  shade(0,z+1.21,3.864,2.36,.781)
+  // Tip the swallow toward the court. The line still starts at the pin.
+  const threadStart=P.length,kiteStart=scene.children.length
+  laneSwallow()
+  const shift=v(1.865,-2.029,1.52)
+  for(let i=threadStart;i<P.length;i+=3){
+   const f=clamp((P[i+1]-7.568)/(10.572-7.568))
+   P[i]+=f*shift.x;P[i+1]+=f*shift.y;P[i+2]+=f*shift.z
+  }
+  const kite=scene.children[kiteStart]
+  kite.position.add(shift);kite.scale.setScalar(.706)
+ }
+ // Turn the existing glasshouse, including its transparent panes and lettering,
+ // toward the side court. The tailor no longer shares a party wall with it.
+ {
+  const p=P.length,k=scene.children.length,x=6.36,z=-8.34,angle=-.341
+  conservatory()
+  townTurn(p,x,z,angle)
+  for(let i=p;i<P.length;i+=3){P[i]+=1.955;P[i+2]+=.369}
+  for(const m of scene.children.slice(k)){
+   townTurn(P.length,x,z,angle,m)
+   m.position.x+=1.955;m.position.z+=.369
+  }
+  shade(8.339,-8.194,4.205,2.111,.644,.341)
+  // The path narrows into a service lane, looking through a grass gate
+  // rather than ending at the painted face of a fourth shop.
+  for(let j of [-1,1]){
+   const X=4.601+1.731*j,Z=-15.261
+   cyl(X,0,Z,.253,2.712,0x8e4f22,6,.214,9)
+   for(const y of [.31,2.39])cyl(X,y,Z,.254,.163,0xd9993e,0,.254,9)
+   orb(X,2.764,Z,.271,.23,.264,0xf4c16b)
+   for(let k=0;k<5;k++)bush(X+j*.46*k,.62,Z+.521*k,1.073,false)
+   for(let k=0;k<4;k++)bush(X+j*.31*k,.42,Z-1.25*k,.744,false)
+  }
+  curve([[2.632,2.602,-15.26],[3.742,2.948,-15.261],[4.722,3.016,-15.261],[6.56,2.646,-15.261]],.151,.138,oak,16,7)
+  for(let k=0;k<7;k++){
+   const X=3.077+.483*k,Y=2.817+.231*sin(.52*k)
+   orb(X,Y+.117,-15.211,.401,.277,.361,k%2?0x789f37:0x659838,[0,0,k*1.13])
+   if(k>0&&k<6)orb(X,Y-.139,-15.093,.09,.112,.089,k%2?0xf5b936:0xdd632a)
+  }
+  for(let k=0;k<8;k++){
+   const X=3.898+.633*sin(.571*k)
+   box(X,.024,-8.019-k*.881,1.269+.256*sin(1.021*k),.068,.758,k%2?0xf0d5a3:0xe3c094,[0,-.164*cos(k),0])
+  }
+ }
+ laneGleam([[-7.43,3.76,-7.76,1.5],[2.19,4.402,-7.335,1.14],[-2.19,4.229,-7.335,1.14],[7.829,4.23,-7.17,1.473,0]])
+ beanCabinet();littleGreen()
+ for(let j of [-1,1]){
+  tree(j*9.57,1.54,j<0?3.115:3.85,false)
+  for(let z of [-.93,2.79,-4.12]){
+   let x=(z===-4.12?8.52:7.58)*j
+   block(x,z,z===-4.12?1.058:1.062)
+   bush(x,.357,z,z===-4.12?.611:.677,false)
+  }
+  for(let z of [-4.64,.82]){
+   const X=j>0&&z<0?9.516:j*7.96
+   if(j<0&&z>0)lightPost(X,z,2.558)
+   else{block(X,z,.4);bush(X,.237,z,.371,false)}
+  }
+  for(let i=0;i<4;i++)bush(j*(7.99+i*.901),.37,4.89+.411*sin(i),.729,false)
+ }
+ // Preserve the same population of distant trees, independent of shop detail.
+ seed=3476811759
  // A fabric cart with four thread spools, pins and planted baskets.
  const x=-1.773,z=-5.873
  shade(x,z,1.32,.758,.75)

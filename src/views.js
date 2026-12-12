@@ -35,11 +35,11 @@ const file=pathToFileURL(path.resolve(__dirname,'../index.html')).href
      return c.toDataURL('image/jpeg',q).split(',')[1]
     }
     return {full:draw(src.width,src.height,.951),small:makeThumb?draw(395,232,.883):null}
-   },view===1)
+   },view==='map')
    const bytes=Buffer.from(data.full,'base64')
    assert.ok(bytes.length>width*height*.025,'unexpectedly uniform frame: '+slugs[i])
    if(out){
-    fs.writeFileSync(path.join(out,i+(view===1?'':'-'+view)+'.jpg'),bytes)
+    fs.writeFileSync(path.join(out,i+(view==='map'?'':'-'+view)+'.jpg'),bytes)
     if(data.small)fs.writeFileSync(path.join(out,i+'-thumb.jpg'),Buffer.from(data.small,'base64'))
    }
    if(thumbs&&data.small)fs.writeFileSync(path.join(__dirname,i+'.jpg'),Buffer.from(data.small,'base64'))
@@ -51,8 +51,10 @@ const file=pathToFileURL(path.resolve(__dirname,'../index.html')).href
    if(!order)await page.goto(file+'#'+slug)
    else await page.evaluate(to=>location.hash=to,slug)
    await page.waitForFunction(k=>document.body.dataset.ready===k,slug)
-   await capture(i,1)
-   if(all)for(let n=2;n<=4;n++){
+   await capture(i,'map')
+   // The default is now the full-scene camera. The numeric first
+   // waypoint is a separate eye-level frame and still needs coverage.
+   if(all)for(let n=1;n<=4;n++){
     await page.keyboard.press(String(n))
     await capture(i,n)
    }

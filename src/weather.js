@@ -1,7 +1,7 @@
 // Local streams grow from the scenery, rather than following the camera like confetti.
 // A second RNG keeps the authored layout (and every return visit) identical at all budgets.
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
-let airMode = reducedMotion.matches ? 0 : matchMedia('(pointer:coarse)').matches ? 1 : 2
+let airMode = reducedMotion.matches ? 0 : 1
 try {
  const stored=localStorage.getItem('mw-weather')
  if(['0','1','2'].includes(stored)) airMode=Number(stored)

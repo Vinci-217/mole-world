@@ -17,10 +17,10 @@ function lookoutPose(){
 }
 function lensUI(){
  document.body.dataset.lens=lensMode
- lenses.hidden=place!==6&&place!==4
+ lenses.hidden=false
  for(const b of lenses.querySelectorAll('button[data-lens]')){
   b.setAttribute('aria-pressed',String(b.dataset.lens===lensMode))
-  b.hidden=(b.dataset.lens==='reference'&&place!==6)||(b.dataset.lens==='walk'&&lensMode==='walk')
+  b.hidden=(b.dataset.lens==='vista'&&place!==6&&place!==4)||(b.dataset.lens==='reference'&&place!==6)||(b.dataset.lens==='walk'&&lensMode==='walk')
  }
  $('#vistaLabel').textContent=place===4?'林间花灯':'云水归帆'
  $('#vistaLabel').parentElement.setAttribute('aria-label',$('#vistaLabel').textContent)
@@ -64,6 +64,7 @@ function setLookout(kind,fromRoute=false){
   }
  }
  lensMode=kind
+ chooseFrame(fromRoute&&kind==='walk'&&!location.hash.slice(1).split('/')[1]&&startParams.get('view')!=='walk')
  if(!fromRoute){
   const hash='#'+slug[place]+(kind==='walk'?'':'/'+kind)
   if(location.hash!==hash){

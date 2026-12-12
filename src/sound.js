@@ -1,11 +1,24 @@
 import {renderZone,zoneTitles} from './audio-score.js'
 
-// Local tracks are File objects in this tab only. Nothing here fetches, writes
-// storage, or serializes the chosen files into the map or the source bundle.
-const local=new Map(),cached=new Map(),playing=new Set()
+import {loadTracks,keepTracks,forgetTrack} from './sound-cache.js'
+import {mountShelf} from './sound-shelf.js'
+
+// Local selections are ephemeral unless the listener explicitly saves them.
+// Never serialize local data into the map, source, URL or shared preview.
+const local=new Map(),saved=new Map(),cached=new Map(),playing=new Set()
 let zone=5, enabled=false, context=null, output=null, current=null
 let generation=0, request=0, paused=null, job=null
 const atZone=i=>Number.isInteger(i)&&i>=0&&i<zoneTitles.length
+function refresh(){
+ sound.onchange?.()
+ sound.repaint?.()
+}
+const restored=loadTracks().then(rows=>{
+ for(const [i,file] of rows)if(atZone(i)){
+  local.set(i,file)
+  saved.set(i,file)
+ }
+},()=>{}).then(refresh)
 function openContext(){
  if(!context){
   const Context=window.AudioContext||window.webkitAudioContext
@@ -69,6 +82,7 @@ async function builtIn(i){
 }
 async function decode(file){
  if(!file?.size)throw new Error('Empty local soundtrack')
+ if(file.size>32*1024*1024)throw new RangeError('Local track larger than 32 MiB')
  // Use the browser's decoder. No URL requests, including when run from file://.
  // Rendering only the user-supplied clip at a supported sample rate keeps large
  // local loops from retaining two full-rate PCM copies across a scene change.
@@ -120,7 +134,10 @@ async function update(){
   if(token!==generation)return
   if(!file)throw e
   // A file may have been moved or revoked since its first playback.
-  if(local.get(i)===file)local.delete(i)
+  if(local.get(i)===file){
+   local.delete(i)
+   refresh()
+  }
   buf=await builtIn(i)
  }
  if(!buf||token!==generation||!enabled||zone!==i)return
@@ -130,33 +147,81 @@ async function update(){
 // track or a previous override until a new file actually decodes.
 export async function sound(file){
  const op=++request,i=zone
- if(!file&&enabled){pause();return false}
- await openContext()
+ if(!file&&enabled){pause();refresh();return false}
+ await Promise.all([openContext(),restored])
  if(op!==request)return enabled
  if(file){
   const buf=await decode(file)
   if(op!==request)return enabled
   local.set(i,file)
-  if(zone!==i)return enabled
+  if(zone!==i){refresh();return enabled}
   enabled=true;generation++;stopJob();play(buf,i,file)
  }else{
   enabled=true
   try{await update()}catch(err){if(op===request)pause();throw err}
  }
+ refresh()
  return enabled
 }
 sound.scene=i=>{
  if(!atZone(i)||i===zone)return
  zone=i;paused=null
- if(enabled)update().catch(()=>{if(zone===i)pause()})
+ if(enabled)update().catch(()=>{if(zone===i){pause();refresh()}})
 }
 sound.title=(i=zone)=>local.get(i)?.name.slice(0,32)||zoneTitles[i]||''
 sound.hasLocal=(i=zone)=>local.has(i)
+sound.state=(i=zone)=>({
+ zone:i,enabled,saved:saved.get(i)?.name,
+ source:!local.has(i)?'内置原创':local.get(i)===saved.get(i)?'本机已存':'临时换曲'
+})
 sound.clear=async()=>{
+ const i=zone
  request++
- if(local.delete(zone)){
+ await restored
+ // If deletion fails, do not misrepresent a durable copy as having gone.
+ if(saved.has(i)){await forgetTrack(i);saved.delete(i)}
+ if(local.delete(i)&&i===zone){
   paused=null
   if(enabled)await update()
  }
+ refresh()
  return enabled
 }
+sound.remember=async()=>{
+ const i=zone
+ await restored
+ const file=local.get(i)
+ if(!file)return
+ await keepTracks([[i,file]])
+ saved.set(i,file)
+ refresh()
+}
+// Validate one loop at a time and discard decoded PCM. A corrupt file can't
+// displace a working track. No autoplay on a multi-file import.
+sound.assign=async(rows,persist,onprogress)=>{
+ await restored
+ const good=[],bad=[],checked=new Map()
+ for(const [i,file] of rows){
+  if(!atZone(i))continue
+  onprogress(i)
+  if(!checked.has(file)){
+   try{await decode(file);checked.set(file,true)}
+   catch{checked.set(file,false)}
+  }
+  if(checked.get(file))good.push([i,file])
+  else bad.push(i)
+ }
+ let stored=false
+ if(good.length&&persist){
+  try{
+   await keepTracks(good)
+   for(const [i,file] of good)saved.set(i,file)
+   stored=true
+  }catch{} // Retain playable session overrides; report the failed save.
+ }
+ for(const [i,file] of good)local.set(i,file)
+ if(enabled&&good.some(([i])=>i===zone))await update()
+ refresh()
+ return {count:good.length,bad,stored}
+}
+sound.shelf=opts=>mountShelf(sound,opts)

@@ -14,6 +14,7 @@ const paths=[
 ]
 const limits=[[6.66,-9,10.05],[5.3,-5.83,12.29],[7.05,-7.38,9.66],[4.19,-7.44,9.69],[5.23,-8.91,9.81],[12.8,-9,15.8],[9.44,-3.02,13],[7.13,-9.4,13.22],[9.32,-8.7,13.34]]
 function flowersHere(x,z){
+ if(place===0&&z>=quayLip(x)-.53&&z<=9.15&&abs(x)<=10.1)return 0
  if(place===7)return min(abs(x-4.12*sm((4.81-z)/9.12))*.5,(abs(z+1.9)+max(0,abs(x)-6.7))*.59,.45*hypot(x-7.9,z+2.9),.45*hypot(x+1.194,z+.88))
  if(place===8)return min(abs(x-2.05*sin(.39*(4-z))-.82)*.72,abs(z+1.2)*.82,.53*hypot(x-5,z+7))
  if(place===6)return lakeGarden(x,z)
