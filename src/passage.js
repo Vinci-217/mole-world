@@ -2,7 +2,7 @@
 // All distances are in metres, and all geometry (including the carvings) is
 // built here. The keystone curve is the same curve the player walks on.
 import { estate } from './manor.js'
-import { clamp,mix,random } from './layout.js'
+import { clamp,mix,random,spurPosts } from './layout.js'
 const {sin,cos,PI,pow,sqrt,abs,max,min,hypot,floor}=Math, TAU=PI*2
 const X=[1,0,0],Y=[0,1,0],Z=[0,0,1]
 const add=(p,q)=>[p[0]+q[0],p[1]+q[1],p[2]+q[2]]
@@ -53,7 +53,7 @@ function plate(T){
 function masonry(T,clock,dusk){
  const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.89,side:T.DoubleSide})
  const grain=plate(T)
- mat.name='花房 · 蚀石、板岩与弧面玻璃'
+ mat.name='花房 · 石灰彩绘、蓝瓦与弧面玻璃'
  mat.onBeforeCompile=s=>{
   Object.assign(s.uniforms,{pPlate:{value:grain},pDusk:dusk,pClock:clock})
   s.vertexShader='attribute vec4 pCraft;varying vec4 pFinish;varying vec3 pRock,pN;uniform float pClock;\n'+s.vertexShader
@@ -93,19 +93,27 @@ function masonry(T,clock,dusk){
    planeWeights/=max(dot(planeWeights, vec3(1.)),.0001);
    float materialID=pFinish.x;
    float relief=0., weather=0.;
+   // Pigment owns the broad planes; reserve hard reflections for small
+   // patches of polished or glazed material, never for lime or foliage.
+   float shine=.05;
+   vec3 sight=normalize(cameraPosition-pRock);
+   float rimAngle=1.-clamp(abs(dot(sight,normalize(pN))),.0,1.);
    if(materialID<.5){
     vec4 a=mineral(pRock*vec3(.44,.56,.47),planeWeights);
     vec4 b=mineral(pRock.yxz*vec3(1.08,1.12,.94)+vec3(.19,.5,.26),planeWeights.yxz);
     float waterline=smoothstep(.03,.68,pRock.y+.23*(a.r-.5));
-    float outcrop=1.28*(a.r-.5)+.53*(b.r-.5)+.5*(a.g-.5)+.25*(b.g-.5);
-    float mask=pFinish.y + .43*pN.y + .61*(a.r-.5)+.32*(b.r-.5)+.35*(a.g-.5)+.22*(b.g-.5);
-    weather=smoothstep(.66,.83,mask);
-    vec3 slate=diffuseColor.rgb*(1.+.39*outcrop);
-    slate*=1.-.14*a.b-.08*b.b;
-    slate=mix(slate,vec3(.61,.61,.4),.22*smoothstep(.62,.82,b.r*.52+b.g*.48));
-    vec3 moss=mix(vec3(.084,.146,.039),vec3(.34,.437,.086),clamp(.55+outcrop,0.,1.));
-    diffuseColor.rgb=mix(slate,moss,weather)*mix(.45,1.,waterline);
-    relief=.025*(.55*a.r+.28*b.r+.096*a.g+.055*b.g+.13*weather-.05*a.b);
+    // Two broad washes with only a few dry streaks on the exposed planes.
+    float outcrop=.92*(a.r-.5)+.37*(b.r-.5)+.15*(a.g-.5);
+    float mask=pFinish.y+.43*pN.y+.68*(a.r-.5)+.33*(b.r-.5)+.15*(a.g-.5);
+    weather=smoothstep(.635,.758,mask);
+    float chalk=smoothstep(.055,.142,outcrop+.04*(b.g-.5));
+    vec3 slate=diffuseColor.rgb*mix(vec3(.90,.90,.97),vec3(1.09,1.06,.996),chalk);
+    slate*=1.+.19*outcrop-.085*a.b-.032*b.b;
+    vec3 moss=mix(vec3(.038,.126,.077),vec3(.314,.482,.092),smoothstep(-.20,.19,outcrop));
+    float fresh=smoothstep(.57,.65,mask)*(1.-weather)*smoothstep(.40,.65,a.r);
+    slate=mix(slate,vec3(.481,.559,.134),.47*fresh);
+    diffuseColor.rgb=mix(slate,moss,weather)*mix(vec3(.28,.54,.61),vec3(1.),waterline);
+    relief=.0085*(.53*a.r+.22*b.r+.035*a.g+.18*weather-.05*a.b);
    }else if(materialID<1.5){
     vec4 a=texture2D(pPlate,pFinish.zw*vec2(.62,1.3));
     vec4 b=texture2D(pPlate,pFinish.zw*vec2(.93,3.5)+.32);
@@ -119,15 +127,23 @@ function masonry(T,clock,dusk){
      grain=.37*grain+.56*line+.18*q+.07*small;
      diffuseColor.rgb*=1.-.27*smoothstep(.94,1.56,abs(pRock.x+9.));
     }
-    diffuseColor.rgb*=.54+1.08*grain;
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.36,.28,.17),.28*smoothstep(.55,.96,a.r)*b.r);
-    relief=.004*(grain-.5);
+    float fibres=smoothstep(.29,.68,grain);
+    diffuseColor.rgb*=mix(vec3(.70,.605,.66),vec3(1.28,1.205,1.12),fibres);
+    diffuseColor.rgb*=.90+.21*a.r;
+    relief=.0017*(grain-.5);
+    shine=.115;
    }else if(materialID<2.5){
-    vec4 a=mineral(pRock*1.76,planeWeights);
-    diffuseColor.rgb*=.74+.57*a.g;
-    weather=smoothstep(.52,.79,.6*a.r+.4*a.g)*pFinish.y;
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.023,.195,.166),weather);
-    relief=.001*a.g;
+    vec4 a=mineral(pRock*1.046,planeWeights);
+    float polish=smoothstep(.42,.63,a.r+.075*(a.g-.5));
+    diffuseColor.rgb*=.88+.23*polish;
+    weather=smoothstep(.52,.74,.89*a.r+.11*a.g)*pFinish.y;
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.024,.168,.143),weather);
+    relief=.0006*a.r;
+    shine=.62-.29*weather;
+    // A broken, coloured sky line along the rounded top of the metalwork.
+    float edgeLight=smoothstep(.38,.92,rimAngle)*smoothstep(-.34,.52,pN.y);
+    totalEmissiveRadiance+=mix(vec3(.065,.119,.149),vec3(.22,.131,.047),pDusk)*
+        edgeLight*(.49+.51*polish)*(1.-.57*weather);
    }else if(materialID>3.5&&materialID<4.5){
     vec2 lampUV=pFinish.zw;
     float sparkle=1.06-.26*pow(abs(lampUV.y-.5)*2.,2.);
@@ -149,15 +165,21 @@ function masonry(T,clock,dusk){
     vec2 d=abs(fract(t)-.5);
     float dist=min((.5-d.x)*2.06,.5-d.y);
     float mark=(1.-smoothstep(.018,.041+aa*.43,dist))*(1.-smoothstep(.14,.45,aa));
-    float faceLift=1.+.27*shift+.28*(rock.r-.5)+.22*(fine.g-.5)-.085*rock.b;
-    diffuseColor.rgb*=faceLift*(1.-.43*mark);
+    // Chips interrupt the lime-white accent on a joint's lower edge.
+    float joint=fract(t.y);
+    float cap=(1.-smoothstep(.013,.052+.21*aa,abs(.936-joint)))*
+        (1.-mark)*(1.-smoothstep(.14,.34,aa))*smoothstep(.27,.52,rock.r+.11*fine.g);
+    float buff=smoothstep(.37,.55,rock.r+.235*shift+.06*(fine.g-.5));
+    vec3 pigment=mix(vec3(.92,.944,1.013),vec3(1.097,1.055,.99),buff);
+    diffuseColor.rgb*=pigment*(1.+.26*shift+.14*(rock.r-.5)+.065*(fine.g-.5)-.039*rock.b);
+    diffuseColor.rgb*=mix(vec3(1.),vec3(.54,.59,.71),mark);
+    diffuseColor.rgb+=vec3(.182,.145,.089)*cap;
     if(pRock.z < -21. && pRock.x < -13.39){
-     float eaves=1.-smoothstep(.026,.68,abs(pRock.y-10.71));
+     float eaves=1.-smoothstep(.026,.75,abs(pRock.y-10.71));
      float sill=1.-smoothstep(.012,.24,abs(pRock.y-6.30));
-     diffuseColor.rgb*=1.-.39*eaves-.19*sill;
+     diffuseColor.rgb*=mix(vec3(1.),vec3(.48,.544,.706),eaves+.46*sill);
     }
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.73,.67,.51),.19*smoothstep(.71,.9,fine.r)*rock.g);
-    relief=.0105*(.57*rock.r+.27*fine.g+.11*fine.r-.87*mark);
+    relief=.006*(.32*rock.r+.086*fine.r-.86*mark+.28*cap);
    }else if(materialID>6.5&&materialID<7.5){
     // Individual staggered slate scales and a raised, shadowed drip edge.
     vec2 q=pFinish.zw/vec2(.289,.219);
@@ -169,10 +191,14 @@ function masonry(T,clock,dusk){
     vec2 d=fract(q);
     float lip=1.-smoothstep(.019,.041+aa*.3,min(min(d.x,1.-d.x)*1.26,d.y-.16*pow(abs(d.x-.5)*2.,6.)));
     float sharp=1.-smoothstep(.29,.82,aa);
-    float scale=1.+.62*shift+.55*(stone.r-.5)+.16*(stone.g-.5);
-    diffuseColor.rgb*=scale*mix(.97,1.15-.23*d.y-.46*lip,sharp);
-    diffuseColor.rgb+=vec3(.035,.044,.025)*smoothstep(.63,.91,shift*.63+stone.g);
-    relief=.015*(1.-d.y-.8*lip)*sharp+.002*stone.g;
+    // Blue slate is matte, with a single line of cool light on the cut lip.
+    float washed=smoothstep(.29,.626,stone.r+shift*.32);
+    float bevel=(1.-smoothstep(.018,.054+aa*.11,abs(d.y-.095-.16*pow(abs(d.x-.5)*2.,6.))))*sharp;
+    vec3 glaze=mix(vec3(.74,.754,.972),vec3(1.052,1.18,1.207),washed);
+    diffuseColor.rgb*=glaze*(1.+.47*shift)*mix(.98,1.14-.22*d.y-.38*lip,sharp);
+    diffuseColor.rgb+=vec3(.067,.122,.132)*bevel*smoothstep(.24,.62,stone.g+shift*.58);
+    relief=.007*(1.-d.y-.63*lip)*sharp+.0013*stone.r;
+    shine=.145;
    }else if(materialID>7.5){
     // Parallax in the warm rooms behind the leaded windows; the reflection
     // moves with the observer rather than being printed on each pane.
@@ -180,23 +206,40 @@ function masonry(T,clock,dusk){
     vec3 rr=reflect(eye,normalize(pN));
     float cloud=texture2D(pPlate,rr.xz*.68+vec2(.35,.8*rr.y)).r;
     vec2 st=pFinish.zw;
-    float sunlit=smoothstep(-.26,.66,rr.y+.52*(cloud-.5));
-    float room=smoothstep(.28,.42,pFinish.y);
-    float edge=1.-smoothstep(.0,.2,min(st.x,1.-st.x));
-    float sash=.46+.54*pow(abs(sin(26.*st.x+eye.x*4.+st.y*1.1)),.75);
-    vec3 daylight=mix(vec3(.019,.050,.052),vec3(.19,.37,.43),sunlit);
-    daylight+=vec3(.18,.19,.12)*edge*sash;
-    float glow=(.22+.61*room)*(.75+.35*st.y-.19*edge*sash);
-    totalEmissiveRadiance+=mix(daylight,vec3(1.,.437,.098)*glow,pDusk);
-    diffuseColor.rgb*=.26; 
+    float sunlit=smoothstep(-.09,.57,rr.y+.28*(cloud-.5));
+    float room=smoothstep(.23,.67,pFinish.y);
+    vec2 behind=st+vec2(eye.x,-eye.y)*.14;
+    float edge=1.-smoothstep(.066,.238,min(behind.x,1.-behind.x)-.088*pow(behind.y-.43,2.));
+    float folds=.43+.57*pow(abs(sin(51.*behind.x+behind.y*2.2)),.75);
+    float hush=smoothstep(.06,.235,min(st.y,1.-st.y));
+    float ribbon=st.x-.57*st.y+rr.x*.26+.202*cloud;
+    float width=max(.017,min(.25,fwidth(ribbon)));
+    float stroke=1.-smoothstep(.055,.074+width,abs(ribbon-.418));
+    stroke+=.77*(1.-smoothstep(.007,.015+width*.61,abs(ribbon-.301)));
+    stroke*=hush*(1.-smoothstep(.091,.24,width));
+    vec3 daylight=mix(vec3(.009,.034,.074),vec3(.103,.321,.547),sunlit);
+    // Let warm interiors show through the lower third even in daylight.
+    float inside=(1.-smoothstep(.14,.7,behind.y))*(.28+.72*room);
+    daylight=mix(daylight,vec3(.803,.404,.098),inside*.83);
+    daylight+=vec3(.163,.238,.268)*stroke+vec3(.054,.027,.008)*room;
+    daylight=mix(daylight,vec3(.47,.295,.14),edge*folds*.53);
+    // The back-lit shade hangs above the sill, with the brightest light
+    // low in the room. The darker lintel and side curtains stay legible.
+    float lampshade=1.-smoothstep(.069,.443,length((behind-vec2(.49,.38))*vec2(.88,1.08)));
+    float glow=(.226+.864*room)*(.39+.486*hush-.32*edge*folds+.48*lampshade);
+    vec3 lamplit=mix(vec3(1.,.19,.027),vec3(1.384,.676,.149),.67*hush+.33*lampshade)*glow;
+    lamplit+=vec3(.042,.146,.207)*(stroke+.39*sunlit)*(1.-.71*room);
+    totalEmissiveRadiance+=mix(daylight,lamplit,pDusk);
+    diffuseColor.rgb*=.117;
+    shine=.36;
    }
   `)
   s.fragmentShader=s.fragmentShader.replace('#include <roughnessmap_fragment>',`
    #include <roughnessmap_fragment>
    totalEmissiveRadiance+=vec3(.79,.35,.083)*diffuseColor.rgb*bounce;
    if(materialID>.5&&materialID<1.5)roughnessFactor=.72;
-   if(materialID>1.5&&materialID<2.5)roughnessFactor=.43+.25*weather;
-   if(materialID>6.5)roughnessFactor=materialID>7.5?.21:.6;
+   if(materialID>1.5&&materialID<2.5)roughnessFactor=.37+.33*weather;
+   if(materialID>6.5)roughnessFactor=materialID>7.5?.26:.79;
   `).replace('#include <metalnessmap_fragment>',`
    #include <metalnessmap_fragment>
    if(materialID>1.5&&materialID<2.5)metalnessFactor=.28-.24*weather;
@@ -209,10 +252,18 @@ function masonry(T,clock,dusk){
    vec3 aR=cross(py,normal),bR=cross(normal,px);
    float detR=dot(px,aR);
    vec3 deltaR=sign(detR)*(dFdx(relief)*aR+dFdy(relief)*bR);
-   normal=normalize(normal-clamp(deltaR/max(abs(detR),1.e-9),-.32,.32));
+   normal=normalize(normal-clamp(deltaR/max(abs(detR),1.e-9),-.19,.19));
+  `).replace('#include <aomap_fragment>',`
+   #include <aomap_fragment>
+   // Preserve the renderer's moving and cast shadows. Separate cool bounce
+   // from direct, warm light while leaving the emissive lamp colour intact.
+   reflectedLight.directDiffuse*=mix(vec3(1.054,1.015,.949),vec3(1.),pDusk);
+   reflectedLight.indirectDiffuse*=vec3(.949,.979,1.103);
+   reflectedLight.directSpecular*=shine;
+   reflectedLight.indirectSpecular*=shine*.62;
   `)
  }
- mat.customProgramCacheKey=()=> 'estate-limestone-06'
+ mat.customProgramCacheKey=()=> 'estate-limewash-07'
  mat.addEventListener('dispose',()=>grain.dispose())
  return mat
 }
@@ -631,24 +682,24 @@ export function init(env){
 
  // Shards in the trail are pitched WITH the actual ground. There is no
  // second invisible walking mesh and no staircase protruding over the crest.
- const palette=[0xbaa782,0xb7a379,0xb2a283,0xc9bb91,0xc1ae8e,0xa39778,0xafa989]
- function paver(s,d,w,h,size=1){
-  const {x,z,dx,dz}=env.at(s),ox=x-dz*d,oz=z+dx*d
+ const palette=[0xbfad97,0xb59075,0xb9a588,0xd3ba90,0xc1ae9e,0x998c83,0xa69f87]
+ function paver(s,d,w,h,size=1,station=env.at(s),rng=f,rounding=0){
+  const {x,z,dx,dz}=station,ox=x-dz*d,oz=z+dx*d
   if(abs(oz)<9.24 || env.wet(ox,oz))return
-  const theta=f(-.15,.15),e=f(.18,.47),n=size<.7?7:11
+  const theta=rng(-.15,.15),e=rng(.18,.47)+rounding,n=size<.7?7:11
   const corners=seq(n,i=>{
-   const a=(i+f(-.34,.34))*TAU/n,k=f(.79,1.085)
+   const a=(i+rng(-.34,.34))*TAU/n,k=rng(.79,1.085)
    const u=w*.5*Math.sign(cos(a))*pow(abs(cos(a)),e)*k
    const v=h*.5*Math.sign(sin(a))*pow(abs(sin(a)),e)*k
    const p=u*cos(theta)-v*sin(theta),q=u*sin(theta)+v*cos(theta)
-   return [-dz*p-dx*q,dx*p-dz*q,f(-1,1)]
+   return [-dz*p-dx*q,dx*p-dz*q,rng(-1,1)]
   })
-  const rise=f(.033,.074)*size,coarse=s>15||size<.85
+  const rise=rng(.033,.074)*size,coarse=s>15||size<.85
   const rows=(coarse?[[1,-.06],[1,.51*rise],[.86,rise]]:[[.98,-.06],[1,rise*.45],[.964,rise*.83],[.889,rise]]).map(([radius,lift])=>corners.map(([u,v,j])=>{
    const x=ox+radius*u,z=oz+radius*v
    return [x,ground(x,z)+lift+j*.01,z]
   }))
-  sweep(rows,set(pick(palette),ROCK,abs(d)>.88?.123:-.127),coarse?[.48,.78,.99]:[.48,.76,1.06,.97])
+  sweep(rows,set(palette[floor(rng(0,palette.length))],ROCK,abs(d)>.88?.123:-.127),coarse?[.48,.78,.99]:[.48,.76,1.06,.97])
   if(w>.34)shade?.(ox,oz,.31*w+.28,.37)
  }
  let s=.72
@@ -666,6 +717,33 @@ export function init(env){
    if(rand()<.72)paver(s+f(-.25,.25),pick([-1,1])*f(.85,1.13),f(.18,.43),f(.11,.39),.68)
    s+=height+.093
   }else s+=f(.74,2.41)
+ }
+ // The spur uses its own sequence: adding a shard cannot move a lamp,
+ // a flower box, or a whole run of railings later in the estate generator.
+ // Sample the shared control points and project onto the smoothed footway.
+ const stoneSeed=random(834012),roll=(a,b)=>mix(a,b,stoneSeed())
+ let along=2.02
+ for(let i=1;i<spurPosts.length;i++){
+  const [a,b]=spurPosts[i-1], [u,v]=spurPosts[i]
+  const len=hypot(u-a,v-b),dx=(u-a)/len,dz=(v-b)/len
+  while(along<len){
+   const cx=a+dx*along,cz=b+dz*along
+   const offset=(env.manorSpur(cx+dz*.52,cz-dx*.52)-env.manorSpur(cx-dz*.52,cz+dx*.52))*.5
+   const station={x:cx-dz*offset,z:cz+dx*offset,dx,dz}
+   const flag=(offset,width,height,size)=>paver(1,offset,width,height,size,station,roll,.24)
+   const side=roll(-.113,.113),w=roll(.72,1.02),h=roll(.38,.57)
+   // Asymmetric groups of one or two chipped flags and occasional pebbles.
+   if(stoneSeed()<.47){
+    const l=w*roll(.37,.64),r=w-l
+    flag(side-r*.5-.017,l,h,.94)
+    flag(side+l*.5+.017,r,h*roll(.64,1.09),.91)
+   }else flag(side,w,h,1)
+   if(stoneSeed()<.74){
+    flag(side+(stoneSeed()<.5?1:-1)*(w*.5+.111),roll(.105,.215),roll(.084,.185),.54)
+   }
+   along+=h+roll(.062,.189)+(stoneSeed()<.14?.365:0)
+  }
+  along-=len
  }
  flush('蔷薇道 · 踏石',false)
  const instrument=estate(env,{face,wire,ashlar,spindle,leaf,fronds,shade,flush,lamp,blossom,block,ground,seq,f,pick,add,sub,at,scale,cross,unit})

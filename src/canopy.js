@@ -1,5 +1,5 @@
 // Grove studies • no stock geometry. All lengths are metres.
-// A spray is an arched, wind-driven surface carrying one of six ink stamps.
+// A spray is an arched, wind-driven surface carrying one of eight ink stamps.
 // The stamps keep the interiors of crowns broken up even at a distance; the
 // boughs are fully modelled all the way through, visible from underneath.
 import { random, clamp, mix } from './layout.js'
@@ -18,7 +18,7 @@ function ink(T,size,aspect=1) {
 // RGBA packs pigment value, twig, gilt edge and coverage. Branching is drawn
 // bottom-up; a small amount of skylight shines through holes in each tier.
 function paints(T,mobile) {
- const {ctx:c,texture}=ink(T,mobile?768:1024,1.5),rand=random(48297)
+ const {ctx:c,texture}=ink(T,mobile?768:1024,2),rand=random(48297)
  c.scale(c.canvas.height/1024,c.canvas.height/1024)
  c.lineCap='round'
  const tone=(k,b=0,g=0)=>'rgb('+[k,b,g].map(v=>Math.floor(255*clamp(v))).join(',')+')'
@@ -34,7 +34,7 @@ function paints(T,mobile) {
     x+ax*.13+bx,y+ay*.13+by,x,y)
   c.fill()
   if(len>24){
-   c.fillStyle=tone(value+.135,0,.55)
+   c.fillStyle=tone(value+.092,0,.33)
    c.beginPath();c.moveTo(x,y)
    c.quadraticCurveTo(x+ax*.47+bx*.34,y+ay*.47+by*.34,x+ax*.9,y+ay*.9)
    c.lineTo(x+ax*.38,y+ay*.38);c.fill()
@@ -46,7 +46,7 @@ function paints(T,mobile) {
  }
  function draw(kind) {
   const thin=kind===3, sparse=kind===2,pointed=kind===1||thin
-  const n=thin?11:sparse?8:15
+  const n=thin?10:sparse?7:12
   const spine=[]
   const drift=(rand()-.5)*57
   for(let j=0;j<=n;j++){
@@ -59,7 +59,7 @@ function paints(T,mobile) {
    const [x,y]=spine[j],f=(j+rand()*.5)/n
    const w=(thin?65:172)*(.82+.32*rand())*sqrt(1-f*f)
    const dx=w*side,dy=-(thin?67:117)*(.62+.56*rand())*(1-f*.52)
-   const count=thin?3:sparse?4:7
+   const count=thin?3:sparse?3:5
    const bow=rand()*17+5
    const value=.23+.30*f+rand()*.12
    let u=x,v=y
@@ -69,7 +69,7 @@ function paints(T,mobile) {
     const a=Math.atan2(ly-v,lx-u)
     for(const s of [-1,1]){
      const ang=(thin?-1.57:a)+s*(thin?.4:.81)+rand()*.86-.43
-     const len=(thin||pointed?43:33)*(.7+rand()*.75)
+     const len=(thin||pointed?45:42)*(.68+rand()*.78)
      leaf(lx,ly,ang,len,(pointed?.137:.30)+rand()*.131,value+t*.23+rand()*.25-.17)
     }
     u=lx;v=ly
@@ -102,26 +102,57 @@ function paints(T,mobile) {
     const hue=.16+.38*f+rand()*.12
     c.fillStyle=tone(hue)
     c.beginPath();c.ellipse(x,y,size,size*.76,0,0,TAU);c.fill()
-    for(let j=0;j<61;j++){
+    for(let j=0;j<(fir?54:35);j++){
      const a=TAU*rand(),length=size*sqrt(rand())
      const px=x+cos(a)*length,py=y+sin(a)*length*.84
      const slope=fir?Math.PI*.5-u*.91+(rand()-.5)*1.53:
       Math.PI*.5-u*.72+(rand()-.5)*2.2
      const v=hue+.19*(y-py)/size+rand()*.33-.075
-     leaf(px,py,slope,size*randBetween(.21,.68),.25+rand()*.23,v)
+     leaf(px,py,slope,size*randBetween(.28,.78),.25+rand()*.23,v)
     }
    }
   }
  }
  function randBetween(a,b){return mix(a,b,rand())}
- for(let i=0;i<6;i++){
+ // Petal shadows, open clusters, gilt stamens and the occasional bare
+ // twig occupy two dedicated atlas tiles. Only the orchard uses these.
+ function apricot(dense){
+  const oval=(x,y,a,b,t,v,g=0)=>{
+   c.beginPath();c.ellipse(x,y,a,b,t,0,TAU);c.fillStyle=tone(v,0,g);c.fill()
+  }
+  function flower(x,y,size,v,a){
+   for(let j=0;j<5;j++){
+    const t=a+j*TAU/5,dx=cos(t),dy=sin(t)
+    const r=size*(.53+rand()*.18)
+    oval(x+dx*r*.77,y+dy*r*.69,r,r*.79,t,v-.14*dy+rand()*.13-.061)
+   }
+   if(size>9){
+    oval(x,y,size*.30,size*.248,a,.21,.16)
+    oval(x+size*.12,y-size*.09,size*.157,size*.121,a,.88,.95)
+   }
+  }
+  const sprays=dense?13:7
+  for(let j=0;j<sprays;j++){
+   const u=(j%2?-1:1)*(1-j/sprays)
+   const x=254+152*u+randBetween(-33,33),y=344-272*j/sprays+randBetween(-23,26)
+   const v=.28+.48*(j/sprays)+randBetween(-.093,.08)
+   if(dense)oval(x,y,82,55,-u*.6,v-.063)
+   else oval(x,y,36,22,-u*.58,v-.076)
+   const size=dense?85:56
+   for(let i=0;i<(dense?17:8);i++){
+    const a=rand()*TAU,r=sqrt(rand())*size,dx=r*cos(a),dy=r*sin(a)*.72
+    flower(x+dx,y+dy,randBetween(10,28),v-dy*.003+randBetween(-.15,.15),a)
+   }
+  }
+ }
+ for(let i=0;i<8;i++){
   c.save()
-  c.translate((i%3)*512,Math.floor(i/3)*512)
+  c.translate((i%4)*512,Math.floor(i/4)*512)
   c.beginPath();c.rect(5,5,502,502);c.clip()
   c.translate(256,256)
   c.scale(i===3?1:i===4?.91:.84,i===5?.95:1)
   c.translate(-256,-256)
-  if(i<4)draw(i);else wash(i===5)
+  if(i<4)draw(i);else if(i<6)wash(i===5);else apricot(i===6)
   c.restore()
  }
  return texture
@@ -195,14 +226,27 @@ function pigments(T,env) {
 
    vec3 ink=clamp(brush.rgb/max(.67,brush.a),0.,1.);
    float v=ink.r;
-   float face=clamp(.56+.57*dot(n,ray),.13,1.17)*(.40+.6*lit);
-   float sunTips=smoothstep(.54,.99,v);
-   vec3 moss=hue*mix(vec3(.27,.39,.71),vec3(1.92,1.67,.96),v);
-   moss=mix(moss,vec3(.109,.075,.049),ink.g*.64);
-   c=moss*(sky*.67+light*sun*face*(.36+v*.84));
-   c+=sun*light*vec3(.39,.31,.066)*(.13+back*1.12)*sunTips*face;
-   c+=sun*light*vec3(.102,.118,.032)*ink.b*face;
-   c+=sky*vec3(.002,.007,.013);
+   // The broad shadow plane lives on the bough, not on each scrolling
+   // camera-facing leaf. Warming *only* the upper tier keeps silhouettes.
+   float slope=dot(n,ray);
+   float plane=smoothstep(-.07,.61,slope+.40*(v-.5))*(.22+.78*lit);
+   float value=.56*v+.44*smoothstep(.29,.72,v);
+   if(tex.y<.5 && tex.x>.5){
+    vec3 shade=mix(vec3(.49,.082,.149),vec3(1.01,.484,.361),smoothstep(.0,.55,value));
+    vec3 bloom=mix(shade,vec3(1.13,1.01,.832),smoothstep(.42,.86,value));
+    bloom=mix(bloom,vec3(.11,.054,.026),ink.g*.91);
+    bloom=mix(bloom,vec3(1.02,.563,.064),ink.b);
+    c=bloom*hue*(sky*vec3(1.04,.88,.96)+sun*light*(.24+.65*plane)+vec3(.069,.035,.029));
+   }else{
+    vec3 low=hue*vec3(.36,.51,.85)+vec3(.002,.031,.047);
+    vec3 high=hue*vec3(1.48,1.26,.84);
+    vec3 moss=mix(low,high,value);
+    moss=mix(moss,vec3(.105,.061,.036),ink.g*.75);
+    float crest=smoothstep(.63,.87,v+.068*ink.b)*plane;
+    c=moss*(sky*.66+light*sun*(.094+.86*plane)*(.44+.67*value));
+    c+=sun*light*vec3(.112,.081,.008)*crest;
+    c+=sky*vec3(.003,.009,.015)*(1.-plane);
+   }
  `
  const bark=`
    float shade=smoothstep(-.31,.82,dot(n,ray))*(.14+.86*lit);
@@ -215,8 +259,7 @@ function pigments(T,env) {
     bark=mix(pale,vec3(.052,.038,.028)*(.63+.87*brush.r),paper*.947);
    }
    c=bark*(sky*(.55+n.y*.24)+light*sun*(.082+shade*1.41));
-   float rim=pow(1.-abs(dot(view,n)),3.);
-   c+=light*sun*rim*(shade*.09+back*.095)*vec3(1.,.87,.47);
+   c+=vec3(.006,.011,.019)*(1.-shade*sun);
  `
  const material=(leaf)=>new T.ShaderMaterial({
   uniforms:{...T.UniformsUtils.merge([T.UniformsLib.lights,T.UniformsLib.fog]),...shared,
@@ -272,10 +315,8 @@ function pigments(T,env) {
      }
     #endif
     vec3 n=normalize(axis);
-    vec3 view=normalize(eye);
     vec3 sky=mix(vec3(.57,.76,.99),vec3(.12,.23,.48),night);
     vec3 light=mix(vec3(1.),tint,.62);
-    float back=pow(max(dot(-view,ray),.0),3.);
     vec3 c;
     ${leaf?foliage:bark}
     gl_FragColor=vec4(c,1.);
@@ -406,7 +447,7 @@ export function init(env) {
   const seg=quality>1?3:quality===1?2:1,across=quality>0?2:1
   const bend=stamp>3?.11*length:randBetween(-.19,.19)*length
   const wind=stamp>3?.057:stamp===3?.163:randBetween(.031,.071)
-  const yOrigin=1-Math.floor(stamp/3)*.5
+  const yOrigin=1-Math.floor(stamp/4)*.5
   for(let j=0;j<=seg;j++){
    const f=j/seg,arch=4*f*(1-f)
    const sway=bend*arch
@@ -420,7 +461,7 @@ export function init(env) {
     b.vert(p.x+ax*f*length+rx*side,
      p.y+lift*f+arch*bow+ry*side-width*g*g*.212,
      p.z+az*f*length+rz*side, k*ax+rx*g,.94,k*az+rz*g,c,shade,
-     (stamp%3+i/across)/3,yOrigin+f*.5-.5,wind*f)
+     (stamp%4+i/across)/4,yOrigin+f*.5-.5,wind*f)
     if(i<across&&j<seg)b.quad(start,start+1,start+across+1,start+across+2)
    }
   }
@@ -681,6 +722,63 @@ export function init(env) {
   }
   zone.done()
  }
+ // A low arm from the riverbank frames the view of the manor. Place
+ // this after the seeded groves; it must not re-roll the distant trees.
+ function orchard(){
+  const x=-17.25,z=-9.55,y=ground(x,z),p=(u,v,w)=>V(x+u,y+v,z+w)
+  const bark=new T.Color('#6c3f38')
+  const silver=new T.Color('#6b9a73')
+  const blush=['#fff9ec','#ffdccf','#ffe6cd','#fff6de'].map(v=>new T.Color(v))
+  env.block(x,z,.54);under(x-.28,z-.43,3.21,.57);roots(x,y,z,.50,true)
+  const trunk=[p(0,-.38,0),p(.15,.34,.06),p(.12,1.12,-.02),p(-.07,1.73,.11),
+   p(-.18,2.31,.15),p(-.43,2.88,.22),p(-.53,3.73,.14),p(-.81,4.42,.36),p(-.49,5.34,.62)]
+  limb(trunk,[.73,.563,.44,.392,.356,.294,.222,.154,.055],15,3,bark)
+  function panicle(o,a,s,k){
+   const cream=blush[k%blush.length]
+   // A few moss-green shoots remain visible behind the petals.
+   for(let i=0;i<2;i++)spray(o,a+i*3.08,s*.68,s*1.06,-s*.23,.13,.28,silver,.94,2,1)
+   for(let j=0;j<5;j++){
+    const f=a+j*2.399
+    const origin=o.clone().add(V(.12*s*cos(f),-.46*s,.12*s*sin(f)))
+    spray(origin,f,s*.47,s*2.41,s*(1.23+.19*sin(j)),s*.24,.29*cos(f),cream,.91+.056*j,6,2)
+   }
+   for(let j=0;j<(mobile?5:8);j++){
+    const f=a+j*2.399
+    const origin=o.clone().add(V(.43*s*cos(f),.16*s*cos(f*2),.43*s*sin(f)))
+    // A few downward-facing scallops keep the underside round. Do not
+    // point every brush over the edge of the limb like a row of needles.
+    const hang=j%3===0
+    spray(origin,f,hang?s*.21:s*(.72+.12*cos(f)),s*1.18,hang?-s*.81:s*(-.25+.32*sin(f*2)),.13,.34*sin(f),cream,1.05+.15*cos(f),7,2)
+   }
+  }
+  function arm(from,via,to,s,k){
+   const a=Math.atan2(to.z-via.z,to.x-via.x)
+   const elbow=via.clone().lerp(to,.56).add(V(.14,-.21,-.078))
+   const wrist=from.clone().lerp(via,.59).add(V(-.15,.11,-.08))
+   limb([from,wrist,via,elbow,to],[.205*s,.158*s,.121*s,.066*s,.018],11,3,bark)
+   panicle(to,a,s,k)
+   for(let i=0;i<3;i++){
+    const end=i===0?elbow:via
+    const angle=a+(i===1?-1:1)*(1.08+.39*i)
+    const tip=end.clone().add(V(cos(angle)*s-.39*i,s*(.35+.26*i),sin(angle)*s-.22*i))
+    const knee=end.clone().lerp(tip,.53).add(V(.18,-.18,.11))
+    limb([end,knee,tip],[.075*s,.042*s,.008],7,3,bark)
+    const bud=knee.clone().add(V(.18*sin(a),.106,.31*cos(a)))
+    limb([knee,bud],[.036,.008],5,1,bark)
+    spray(bud,-1.1+a,.38*s,.86*s,-.39,.046,.51,blush[k],1.07,7,2)
+    panicle(tip,angle,s*(.64+.13*i),k+i+1)
+   }
+  }
+  arm(trunk[4],p(-1.03,3.24,-.71),p(-1.86,3.87,-1.69),.91,1)
+  arm(trunk[5],p(.18,3.83,-1.03),p(.18,4.96,-2.35),1.09,0)
+  arm(trunk[6],p(-1.69,4.26,.45),p(-2.95,4.77,.09),1.31,2)
+  arm(trunk[6],p(.51,4.39,1.34),p(1.63,4.92,1.83),1.21,0)
+  arm(trunk[7],p(-.89,5.37,-1.05),p(-1.26,5.86,-1.88),1.18,0)
+  panicle(trunk[8],.45,1.55,3)
+ }
+ zone=batch(T,env,colors,'溪畔 · 早杏',true)
+ orchard()
+ zone.done()
  const fall=mapleFall(env,11,-16)
  return tick=>{colors.advance(tick);fall(tick)}
 }

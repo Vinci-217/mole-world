@@ -26,17 +26,20 @@ export function init(env) {
   const seed=node(scene,'三叶种子')
   seed.rotation.order='YXZ'
   seed.rotation.y=yaw+.31
-  const FUR=1, CLOTH=2, TWEED=3, LACQUER=4, GLOW=5, MASK=6, EYE=7, BRASS=8, STRIPE=9, WOOL=10
+  const FUR=1, CLOTH=2, TWEED=3, LEATHER=4, GLOW=5, MASK=6, EYE=7, BRASS=8, STRIPE=9, WOOL=10, NOSE=11
   // Identical attribute layouts let a whole limb including its embroidery,
   // jewellery, shirt and fur share a draw call. No per-frame texture uploads.
-  const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.8,side:T.DoubleSide})
+  // The shared Lambert pass keeps real cast shadows and skylight without
+  // laying the same white dielectric reflection over every kind of pigment.
+  const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
   const clock=env.frame?.airTime || {value:0}
   const eyeAim={value:new T.Vector2()}, lid={value:0}
-  material.customProgramCacheKey=()=>'flower-keeper-3'
+  material.customProgramCacheKey=()=>'flower-keeper-gouache-1'
   material.onBeforeCompile = s => {
     s.vertexShader = 'attribute vec3 fibre; varying vec3 vFibre, vLocal;\n'+s.vertexShader
       .replace('#include <begin_vertex>','#include <begin_vertex>\n vFibre=fibre; vLocal=position;')
     s.uniforms.gardenDay=env.frame?.sunFlux||{value:1}
+    s.uniforms.spell=env.frame?.dreamAmount||{value:0}
     s.uniforms.seedLight={value:seed.position}
     s.uniforms.gardenSun=env.frame?.sunDir||{value:V(-.72,.66,-.2).normalize()}
     s.uniforms.gardenTime=clock
@@ -45,7 +48,7 @@ export function init(env) {
     s.fragmentShader = `
       uniform vec3 seedLight,gardenSun;
       uniform vec2 eyeAim;
-      uniform float gardenDay,gardenTime,closeLid;
+      uniform float gardenDay,gardenTime,closeLid,spell;
       varying vec3 vFibre, vLocal;
       float ring(vec2 p,float r,float blur){
         return 1.-smoothstep(r-blur,r+blur,length(p));
@@ -61,7 +64,7 @@ export function init(env) {
         float fit=1.-smoothstep(.6,3.8,max(fwidth(thread.x),fwidth(thread.y)));
         float gloss=0.;
         if(fabric>.5 && fabric<3.5){
-          float textureScale=.091;
+          float textureScale=.058;
           float yarn=.62*sin(thread.x+thread.y*.75)+.39*cos(thread.y*1.5);
           yarn+=.29*sin(thread.x*.32+thread.y*.39);
           if(fabric<1.5){
@@ -71,7 +74,7 @@ export function init(env) {
             // Woven herringbone, anchored to a curved panel not to the view.
             float chevron=abs(fract(vFibre.x*.15)-.5)*6.6667;
             yarn=.78*sin(6.2831853*chevron+thread.y)+.31*cos(thread.x*2.);
-            textureScale=.21;
+            textureScale=.105;
           }
           diffuseColor.rgb*=1.+fit*yarn*textureScale;
         }else if(fabric>5.5 && fabric<6.5){
@@ -83,21 +86,29 @@ export function init(env) {
           float saddle=.028+.186*stain(p,vec2(.175,.032),vec2(.132,.41))
              -.62*max(p.x-.29,0.)+.0028*curl;
           float beard=smoothstep(-.012,.012,saddle-p.y)*front;
-          vec3 cream=mix(vec3(.73,.42,.225),vec3(1.,.795,.486),
-             smoothstep(-.31,-.056,p.y));
-          float blush=stain(p,vec2(.245,-.086),vec2(.081,.045));
-          cream=mix(cream,vec3(1.,.238,.107),blush*.63);
           float edgeAA=clamp(.65*fwidth(p.y),.001,.012);
+          vec3 cream=mix(vec3(.91,.49,.325),vec3(1.,.776,.503),
+             smoothstep(-.303,-.102,p.y));
+          // Two washes of peach and three short, sloping marks under the eyes.
+          vec2 cheek=p-vec2(.244,-.089);
+          float blush=stain(cheek,vec2(0.),vec2(.088,.045));
+          float dab=smoothstep(.49,.71,blush+.04*sin(162.*cheek.x+71.*cheek.y));
+          float hatch=0.;
+          for(int k=-1;k<=1;k++)
+            hatch+=ring(vec2((cheek.x-.43*cheek.y-.018*float(k))*2.5,cheek.y+.008),.010,edgeAA*1.8);
+          cream=mix(cream,vec3(1.,.228,.146),.55*blush+.135*dab+.24*min(1.,hatch));
+          cream+=vec3(.083,.088,.057)*stain(cheek,vec2(-.046,.021),vec2(.029,.008));
           float fleck=ring(p-vec2(.227,-.061),.0065,edgeAA)
               +ring(p-vec2(.251,-.052),.0046,edgeAA)
               +ring(p-vec2(.264,-.074),.0075,edgeAA);
           cream=mix(cream,vec3(.79,.264,.024),min(1.,fleck)*.81);
           vec3 fur=mix(diffuseColor.rgb,cream,beard);
           float occlusion=.21*stain(p,vec2(.156,.051),vec2(.079,.095))
-            +.33*stain(p,vec2(0.,-.081),vec2(.092,.041))
+            +.47*stain(p,vec2(0.,-.099),vec2(.093,.031))
             +.22*stain(p,vec2(0.,-.159),vec2(.099,.057));
-          float whisker=sin(774.*p.y+187.*p.x+3.*sin(224.*p.x-17.*p.y)+2.*sin(621.*p.x));
-          diffuseColor.rgb=fur*(1.-front*occlusion)*(1.+.027*fit*whisker);
+          // A soft band beneath the visor anchors the brow to the cap.
+          float shade=smoothstep(.077,.105,p.y+.078*vLocal.x-.218*p.x*p.x);
+          diffuseColor.rgb=fur*(1.-front*occlusion)*mix(vec3(1.),vec3(.85,.63,.64),front*shade);
         }else if(fabric>6.5 && fabric<7.5){
           // A domed eye with pigment under the cornea. The iris can follow
           // the seed while the lid closes independently.
@@ -113,51 +124,95 @@ export function init(env) {
           vec3 pupil=vec3(.009,.004,.008);
           iris=mix(iris,pupil,ring(q,.624,feather));
           iris=mix(vec3(.062,.019,.008),iris,ring(q,.829,feather));
-          vec3 sclera=mix(vec3(1.,.91,.77),vec3(.53,.36,.26),smoothstep(.4,1.,p.y));
+          vec3 sclera=mix(vec3(.83,.633,.40),vec3(.43,.226,.196),smoothstep(.4,1.,p.y));
           vec3 eye=mix(sclera,iris,ring(q,.937,feather));
           float edge=ring(p,.958-.058*p.y,feather)*(1.-smoothstep(.35,.85,closeLid));
           diffuseColor.rgb=mix(vec3(.016,.006,.009),eye,edge);
           gloss=(ring(q-vec2(-.238,.332),.196,feather)+.75*ring(q-vec2(.186,.108),.077,feather)
-            +.12*stain(q,vec2(0.,.369),vec2(.48,.193)))*edge;
+            +.061*stain(q,vec2(0.,.369),vec2(.48,.193)))*edge;
         }else if(fabric>8.5 && fabric<9.5){
           float ink=abs(fract(vFibre.x)-.5);
           diffuseColor.rgb*=.898+.080*sin(thread.x*.43+thread.y*.041)+.028*cos(thread.y*.46);
           float aa=clamp(fwidth(vFibre.x),.015,.22);
           float line=1.-smoothstep(.127-aa,.127+aa,ink);
           diffuseColor.rgb*=mix(vec3(1.),vec3(.91,.223,.113),line);
+        }else if(fabric>10.5){
+          // A red wash, a berry-coloured lower plane and a curved, tapered
+          // brush mark anchored to the snout, not a travelling white specular.
+          vec2 q=(vLocal.xy+vec2(0.,.023))/vec2(.098,.088);
+          float a=clamp(.52*fwidth(q.y),.026,.18);
+          float level=q.y-.42*q.x-.36*q.x*q.x;
+          float rose=.42*smoothstep(-.52-a,-.23+a,level)+.58*smoothstep(-.93,.31,level);
+          float coral=smoothstep(-.24,.76,level);
+          diffuseColor.rgb=mix(vec3(.49,.012,.042),vec3(.907,.035,.026),rose)
+             +coral*vec3(.145,.081,.035);
+          vec2 mark=q-vec2(-.306,.465);
+          float crescent=ring(vec2(mark.x*.57,mark.y-.49*mark.x+1.19*mark.x*mark.x),.119,a);
+          float point=ring(q-vec2(-.595,.209),.065,a);
+          gloss=(.88*crescent+.5*point)*smoothstep(.414,.447,vLocal.z);
         }
-      `)
-      .replace('#include <roughnessmap_fragment>',`
-        #include <roughnessmap_fragment>
-        if(fabric>3.5 && fabric<4.5) roughnessFactor=.41;
-        if(fabric>6.5 && fabric<8.5) roughnessFactor=.29;
-      `)
-      .replace('#include <emissivemap_fragment>',`
-        #include <emissivemap_fragment>
-        if(fabric>4.5 && fabric<5.5)
-          totalEmissiveRadiance+=diffuseColor.rgb*(.24+.85*(1.-gardenDay))*(.93+.07*sin(gardenTime*4.1));
       `)
       .replace('#include <opaque_fragment>',`
-        vec3 wn = inverseTransformDirection(normal,viewMatrix);
-        float sunDot=dot(wn,gardenSun);
-        float fill=(.9+.24*wn.y)*(.243+.757*gardenDay)*(1.-.65*smoothstep(.0,.58,sunDot));
-        outgoingLight+=diffuseColor.rgb*vec3(.305,.292,.27)*fill;
-        if(gardenDay<.995){
-          vec3 ray=(viewMatrix*vec4(seedLight,1.)).xyz+vViewPosition;
-          float bounce=(1.-smoothstep(.125,1.31,length(ray)))*(1.-gardenDay);
-          float incidence=max(0.,dot(normal,normalize(ray)));
-          outgoingLight+=diffuseColor.rgb*vec3(1.,.43,.128)*incidence*bounce*bounce;
+        // Two sources: sunlight with real occlusion, and the broad, soft
+        // lantern key on the side of the path where the little seed hovers.
+        vec3 wn=inverseTransformDirection(normal,viewMatrix);
+        vec3 key=normalize(mix(vec3(-.65,.58,-.55),gardenSun,.24));
+        vec3 pigment=diffuseColor.rgb;
+        vec3 paper=vec3(.3,.5,.2);
+        float solar=dot(reflectedLight.directDiffuse,paper)/max(.011,dot(pigment,paper));
+        float plane=.68*dot(wn,key)+.38*smoothstep(.02,.68,solar);
+        float air=clamp(.45*fwidth(plane),.018,.14);
+        float wash=smoothstep(-.016-air,.097+air,plane);
+        float sun=smoothstep(.515-air,.607+air,plane);
+        float light=.53*wash+.18*sun+.29*smoothstep(-.45,.73,plane);
+        float hour=min(1.,gardenDay+.29*spell);
+        vec3 shade=mix(vec3(.409,.489,.761),vec3(1.,.986,.939),hour);
+        vec3 ramp=mix(vec3(.396,.39,.547),vec3(1.074,1.057,.962),light);
+        if(fabric>5.5 && fabric<6.5){
+          // Use the broad plane of the head rather than the tiny changes
+          // in normal around each cheek, dimple, eye socket and smile.
+          float arc=dot(vLocal,vec3(-1.11,1.62,1.76));
+          float jaw=mix(plane,arc,.69);
+          float tone=.48*smoothstep(-.066-air,.207+air,jaw)+.52*smoothstep(-.37,.67,jaw);
+          ramp=mix(vec3(.573,.368,.414),vec3(1.056,.995,.927),tone);
+          shade=mix(shade,vec3(1.,.858,.787),.29);
+        }else if(fabric>2.5 && fabric<3.5){
+          ramp*=mix(vec3(.90,.88,1.03),vec3(1.,1.25,1.115),wash);
+        }else if(fabric>3.5 && fabric<4.5){
+          ramp*=vec3(.76,.655,.619)*mix(.54,1.,smoothstep(.016,.139,vLocal.z));
+        }else if(fabric>1.5 && fabric<2.5){
+          // A darker blue at the trouser cuffs, where the folds meet.
+          float blue=smoothstep(.032,.16,pigment.b-pigment.r);
+          ramp*=1.-.41*blue*(1.-smoothstep(.21,.49,vLocal.y));
         }
-        float rim=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
-        float daylight=.6+.4*gardenDay;
-        if((fabric>3.5 && fabric<4.5)||(fabric>6.5 && fabric<8.5)){
-          vec3 skyPatch=normalize(normalize(vViewPosition)+mat3(viewMatrix)*vec3(-.33,.89,-.24));
-          float glint=pow(max(0.,dot(skyPatch,normal)),fabric<4.5?68.:38.);
-          outgoingLight+=glint*vec3(.246,.162,.143)*daylight*(fabric>6.5 && fabric<7.5 ? 1.-closeLid : 1.);
-          if(fabric>7.5)outgoingLight+=(.074+rim*.35+glint)*vec3(.87,.45,.095)*daylight;
-          if(fabric>6.5 && fabric<7.5)outgoingLight=outgoingLight*.71+gloss*daylight*vec3(1.42,1.34,1.29);
+        outgoingLight=mix(pigment*ramp*shade,outgoingLight,.294);
+        vec3 ray=(viewMatrix*vec4(seedLight,1.)).xyz+vViewPosition;
+        float bounce=(1.-smoothstep(.11,1.22,length(ray)))*(1.-gardenDay);
+        float incidence=max(0.,dot(normal,ray)/max(.012,length(ray)));
+        outgoingLight+=pigment*vec3(.81,.351,.127)*incidence*bounce*bounce;
+        float edge=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+        float daylight=.59+.41*hour;
+        if(fabric>10.5){
+          outgoingLight=mix(outgoingLight,pigment*daylight,.764)
+            +gloss*daylight*vec3(.32,.475,.348);
+        }else if(fabric>6.5 && fabric<7.5){
+          // The two authored glints are the only whites on the iris.
+          outgoingLight=pigment*daylight+gloss*daylight*vec3(1.32,1.22,1.18);
+        }else if(fabric>4.5 && fabric<5.5){
+          float pulse=.967+.033*sin(gardenTime*4.1);
+          float gold=smoothstep(-.115,-.054,vLocal.y-.34*vLocal.x);
+          vec3 lantern=mix(vec3(1.03,.79,.72),vec3(1.21,1.12,.878),gold);
+          outgoingLight=mix(outgoingLight,pigment*lantern*pulse,.83);
+        }else if(fabric>7.5 && fabric<8.5){
+          float flash=smoothstep(.74,.88,plane);
+          outgoingLight+=vec3(.89,.485,.115)*daylight*(.118+.44*flash);
         }else if(fabric>.5){
-          outgoingLight+=.335*rim*sqrt(max(outgoingLight,vec3(0.)))*vec3(1.,.94,.72);
+          // A thin gold edge on sun-facing cloth only. Other silhouettes
+          // stay slightly inkier than their interior, without an outline mesh.
+          float edgeLight=smoothstep(.24,.66,dot(wn,gardenSun));
+          float fringe=smoothstep(.53,.83,edge);
+          outgoingLight*=1.-.18*fringe;
+          outgoingLight+=fringe*edgeLight*sqrt(max(pigment,vec3(0.)))*vec3(.35,.28,.18)*daylight;
         }
         #include <opaque_fragment>
       `)
@@ -261,7 +316,7 @@ export function init(env) {
     ]
     base.turn(sole.map(([h,w,d,z])=>[h+y,w,d,z,x]),24,
       (x,h,z,a,k,j)=>hue(j<3?0x422431:j===3?0x82442a:j===4?0xd09446:j===10?0x81321b:0xc16432)
-        .multiplyScalar(.86+.08*cos(a)+.09*sin(3*a+8*k)),LACQUER,shoeShape)
+        .multiplyScalar(.86+.08*cos(a)+.09*sin(3*a+8*k)),LEATHER,shoeShape)
     sew(base,u=>{
       const a=(u*2-1)*1.47
       return shoeShape(x+.121*sin(a),y+.063,.054+.17*cos(a))
@@ -489,7 +544,7 @@ export function init(env) {
     const t=PI*(i/20-.5),h=sin(t),r=max(.0001,cos(t))
     nose.push([-.023+.088*h,.098*r*(1+.075*h),.092*r,.395-.005*h])
   }
-  face.turn(nose,36,(x,y,z,a,v)=>dye(0xa91627,0xff4833,soft(-.12,.043,y)),LACQUER)
+  face.turn(nose,36,0xff4439,NOSE)
   const mouth=(q,v)=>{
     const x=.089*q+.003,y=-.144+.019*(q*q)+.005*q-.052*(1-q*q)*v
     return [x,y,surf(x,y)+.003]
@@ -594,7 +649,7 @@ export function init(env) {
   })
   for(const s of signs){
     const x=s*.046
-    bulb.oval(x,.006,pipZ(x,.006)-.001,.0141,.0217,.011,0x492213,LACQUER,14,10)
+    bulb.oval(x,.006,pipZ(x,.006)-.001,.0141,.0217,.011,0x492213,0,14,10)
     bulb.oval(x-.003,.014,pipZ(x,.008)+.01,.0047,.0047,.003,0xfff9dc,GLOW,9,6)
     bulb.sweep([[s*.022,.082,-.009],[s*.067,.147,-.019],[s*.109,.157,-.024],[s*.118,.134,-.027]],
       [.004,.0037,.0021],0xb77622,11,6)

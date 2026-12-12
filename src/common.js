@@ -15,6 +15,8 @@ export function studio(env){
   lum:{value:new T.Vector2(0,0)}
  }
  const tmp=new T.Color()
+ const moonDir=env.moonDir=new T.Vector3(.018,.273,-.962).normalize()
+ const west=new T.Vector3(.86,.61,.59).normalize()
  const blend=(color,noon,eve,nite,a,n)=>{
   color.set(noon).lerp(tmp.set(eve),a).lerp(tmp.set(nite),n)
  }
@@ -22,35 +24,39 @@ export function studio(env){
   const dir=light.dir,solar=Math.cos((phase-.5)*Math.PI*2)
   // The passing sun moves across the valley. Moonlight approaches from the
   // same quadrant at the start of night, avoiding a flipping shadow frustum.
-  const night=1-dawn(-.34,.23,solar), e=1-dawn(.1,.86,Math.abs(solar))
+  const spell=frame.dreamAmount.value
+  const lunar=1-dawn(-.34,.23,solar)
+  const night=lunar+(.65-lunar)*spell*.78, e=1-dawn(.1,.86,Math.abs(solar))
   const angle=(phase-.5)*Math.PI*1.85
   // The key travels outside the gate, raking across the south-facing
   // limestone. Night reflection comes from the opposite side of the creek.
   dir.set(Math.sin(angle),.22+1.15*Math.max(0,solar)+.31*night,.715-.20*solar).normalize()
-  if(night>.7)dir.lerp(tmpDir,dawn(.7,1,night)).normalize()
+  if(night>.7)dir.lerp(moonDir,dawn(.7,1,night)).normalize()
+  // The amber light stays on the facade while the moon rises behind it.
+  // Slow clock drift cannot accidentally carry this key over to the far bank.
+  dir.lerp(west,spell).normalize()
   light.phase=phase;light.sun=1-night;light.night=night;light.wind=.57+Math.sin(time*.31)*.12+.1*Math.sin(time*.76)
-  blend(light.fog,0x9accf8,0xa6c9ec,0x18305b,e,night)
-  blend(light.color,0xfff5dd,0xffd694,0x97c9ff,e,night)
-  blend(light.sky,0x147ceb,0x2f76db,0x051332,e,night)
-  blend(skyLight.color,0xb4d8ff,0xabcafa,0x7dbdff,e,night)
-  blend(skyLight.groundColor,0xcaa989,0xbda488,0x5f7192,e,night)
-  const spell=frame.dreamAmount.value
-  light.fog.lerp(tmp.set(0x334268),spell*.91)
-  light.sky.lerp(tmp.set(0x182e64),spell*.81)
-  light.color.lerp(tmp.set(0xaad9ff),spell*.55)
-  skyLight.color.lerp(tmp.set(0x9ecaff),spell*.66)
-  skyLight.groundColor.lerp(tmp.set(0x8d6278),spell*.53)
+  blend(light.fog,0x8ad2ff,0xf5b798,0x324c85,e,night)
+  blend(light.color,0xfff0d0,0xffc17b,0x96caff,e,night)
+  blend(light.sky,0x0b82e9,0x3871d1,0x081843,e,night)
+  blend(skyLight.color,0x9fcfff,0xa6c7ff,0x88baff,e,night)
+  blend(skyLight.groundColor,0xc39a82,0xba8496,0x68547d,e,night)
+  light.fog.lerp(tmp.set(0x85a8df),spell)
+  light.sky.lerp(tmp.set(0x123f8b),spell)
+  light.color.lerp(tmp.set(0xffd398),spell)
+  skyLight.color.lerp(tmp.set(0xa6baff),spell)
+  skyLight.groundColor.lerp(tmp.set(0x987ea0),spell)
   sunLight.color.copy(light.color)
-  sunLight.intensity=3.54+1.26*e-night*(2.70+1.26*e)
-  skyLight.intensity=1.29-.18*e-night*.53
-  sunLight.intensity+=.48*spell;skyLight.intensity+=.13*spell
+  const key=3.49+1.12*e-night*(2.62+1.12*e)
+  const fill=1.37-.10*e-night*.67
+  sunLight.intensity=key+(3.56-key)*spell
+  skyLight.intensity=fill+(1.31-fill)*spell
   scene.fog.color.copy(light.fog)
-  scene.fog.density=.0033+e*.00040+night*.00165
-  renderer.toneMappingExposure=1.075+.105*night+.035*e+.09*spell
+  scene.fog.density=.00165+e*.00027+night*.00092
+  renderer.toneMappingExposure=1.064+.095*night+.073*e-.019*spell
   frame.sunFlux.value=1-night;frame.moonFlux.value=night;frame.amber.value=e
   frame.airTime.value=time;frame.lum.value.set(skyLight.intensity/Math.PI,sunLight.intensity/Math.PI)
  }
- const tmpDir=new T.Vector3(.115,.288,-.938).normalize()
  function dawn(a,b,x){const k=Math.min(1,Math.max(0,(x-a)/(b-a)));return k*k*(3-2*k)}
 }
 // Work on linear radiance before the browser's sRGB transfer function.
@@ -62,21 +68,23 @@ export function grade(T,renderer){
  vec3 CustomToneMapping(vec3 color) {
   vec3 c=max(vec3(0.),color)*toneMappingExposure;
   float y=dot(c,vec3(.2126,.7152,.0722));
-  // Keep whites neutral and preserve the red/blue pigment in flowers.
-  float vivid=(max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b)))/max(.021,y);
-  float amount=.15-.11*smoothstep(.4,1.94,vivid);
-  c=max(vec3(.0002),mix(vec3(y),c,1.+amount));
-  // Dye the toe cool, not black. Warmth is supplied by actual lighting.
-  c*=mix(vec3(.83,.975,1.09),vec3(1.022,1.008,.99),smoothstep(.012,.27,y));
-  c*=.78+.35*smoothstep(.017,.32,y);
-  c+=vec3(.0005,.0014,.0031)*(1.-smoothstep(.004,.08,y));
-  // One compressive shoulder across channels rather than clipping each.
+  // Separate coloured half-tones without dyeing bright flowers to neon.
+  float chroma=(max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b)))/max(.025,y);
+  float paint=.142-.125*smoothstep(.38,1.55,chroma);
+  c=max(vec3(0.),mix(vec3(y),c,1.+paint));
+  float middle=smoothstep(.015,.27,y);
+  c*=mix(vec3(.80,.83,.98),vec3(1.113,1.105,1.074),middle);
+  // Preserve indigo at the foot of the curve; the warm planes get their
+  // hue from direct light, not an orange film across the whole image.
+  c+=vec3(.0019,.0025,.0075)*(1.-smoothstep(.004,.097,y));
+  // A continuous, hue-preserving shoulder. Only genuinely luminous objects
+  // lose chroma under bloom, not ordinary painted white walls.
   float high=max(c.r,max(c.g,c.b));
-  if(high>.755){
-    float h=high-.755;
-    float roll=1.-.245/(1.+h*5.);
+  if(high>.685){
+    float h=high-.685;
+    float roll=.685+h/(1.+h/.315);
     c*=roll/high;
-    c=mix(c,vec3(roll),.45*h/(1.9+h));
+    c=mix(c,vec3(roll),.62*h*h/(1.92+h*h));
   }
   return c;
  }
@@ -110,9 +118,13 @@ vec3 horizon(vec3 color,vec3 pos){
  vec3 delta=pos-cameraPosition,ray=normalize(delta);
  float distance=length(delta);
  float altitude=smoothstep(4.,46.,pos.y);
- float opticalDepth=max(0.,distance-23.)*(.00203+.00016*amber+.0008*moonFlux);
- float base=exp(-opticalDepth*(1.17-.29*altitude));
- vec3 tint=mix(highHaze(ray),skyColor,.42+.20*altitude);
+ // Keep the walking area clear. Layer the distant hills in increasing
+ // bands of air instead of flattening the path and the horizon together.
+ float opticalDepth=max(0.,distance-48.)*(.00268+.00031*amber+.00021*moonFlux);
+ float base=exp(-opticalDepth*(1.09-.29*altitude));
+ vec3 tint=mix(highHaze(ray),skyColor,.48+.25*altitude);
+ vec3 blueHour=mix(vec3(.067,.244,.42),vec3(.107,.163,.51),altitude);
+ tint=mix(tint,blueHour,dreamAmount*.96);
  return mix(tint,color,sat(base));
 }
 `

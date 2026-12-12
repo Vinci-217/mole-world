@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
  <meta charset="utf-8">
- <title>神秘花海 · 萤潮</title>
+ <title>神秘花海 · 花影绘卷</title>
  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
  <meta name="color-scheme" content="dark">
  <style>
@@ -25,6 +25,9 @@
  #hint{margin-top:6px;letter-spacing:.1em;font-size:12px;opacity:.82;transition:opacity .6s}
  #tools{display:flex;align-items:center;bottom:var(--lower);right:max(24px,env(safe-area-inset-right));gap:7px}
  button{display:flex;align-items:center;justify-content:center;gap:6px;outline:none;cursor:pointer;padding:0 11px;height:38px;min-width:38px;border:1px solid #ffffff36;color:inherit;font:inherit;font-size:12px;white-space:nowrap;border-radius:25px;background:#0b1b2180;backdrop-filter:blur(8px);transition:background .18s,color .18s}
+ #walk{border-color:#ffe5ac7b;background:#253129c7;color:#fff0ce}
+ #walk.on{background:#614834df;border-color:#ffe5ac}
+ #tools button:not(#walk):not(:focus-visible):not(:hover){background:#12272599}
  button.square{padding:0}
  button:focus-visible,button:hover{background:#1e332ed8;color:white;border-color:var(--gold)}
  button.on{border-color:#ffdfa1bc;color:var(--gold)}
@@ -66,13 +69,13 @@
   <button class="square" id="help" title="操作（H）" aria-label="操作说明"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.3 9a2.7 2.7 0 1 1 4.5 2.1C12 12.3 12 12.8 12 14m0 3h.01"/></svg></button>
  </div>
  <nav id="views" aria-label="观景位" hidden>
-  <button data-shot="gate">蔷薇拱门</button><button data-shot="slope">花坡</button><button data-shot="vine">金铃藤门</button><button data-shot="friend">花匠与拉姆</button><button data-shot="bridge">涟漪桥</button><button data-shot="stream">溪畔</button><button data-shot="manor">白石庄园</button><button data-shot="grove">树荫</button><button data-shot="ridge">东坡</button><button data-shot="end">玻璃花房</button>
+  <button data-shot="gate">蔷薇拱门</button><button data-shot="slope">花坡</button><button data-shot="vine">金铃藤门</button><button data-shot="friend">花匠与拉姆</button><button data-shot="bridge">涟漪桥</button><button data-shot="stream">溪畔</button><button data-shot="postcard">画中花径</button><button data-shot="manor">白石庄园</button><button data-shot="grove">树荫</button><button data-shot="ridge">东坡</button><button data-shot="end">玻璃花房</button>
  </nav>
  <div id="pad" aria-label="行走摇杆"><div id="joy"></div></div>
  <div role="status" hidden id="note"></div>
  <div id="helpText" hidden></div>
  <button id="use" hidden></button>
 </div>
-<div id="boot">神秘花海<small>萤光正从溪底升起</small></div>
+<div id="boot">神秘花海<small>晚风穿过花谷</small></div>
 <script>/* ATELIER */</script>
 </body></html>

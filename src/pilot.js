@@ -4,15 +4,26 @@ const state=document.body.dataset
 const face=(x,z,tx,tz)=>Math.atan2(x-tx,z-tz)
 const turn=(a,b,w)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*w
 const labels=[['蔷薇拱门',7],['春坡',24],['溪岸',34],['涟漪桥',54],['庄园草坪',74],['花径',99],['东坡',115],['玻璃花房',1e3]]
+// x, z, yaw, pitch, then optional vertical lens (at landscape aspect) and
+// height. A location is a walkable point, not a cutaway or a forced flyby.
 const shots={
- gate:[0,38,.13,-.112],slope:[-5,27,.083,-.045],
- vine:[-6.57,22.23,-.237,-.017],
+ gate:[0,38,.109,-.122,53,1.46],slope:[-8.21,25.6,.061,-.077,48,1.08],
+ vine:[-6.53,21.53,-.171,-.137,56,1.29],
  friend:[-4.97,19.23,-1.47,-.207],
  bridge:[-8.63,11.44,.047,.022],
  stream:[-1.75,9.35,.86,-.114],
  grove:[1.23,-18.15,-1.6,.128],
+ postcard:[-11.53,-9.71,.856,.278,52,1.57],
  manor:[-10.8,-11.4,.34,.255],ridge:[7,-43,2.73,-.14],
- end:[-13.5,-39,.98,.35]
+ end:[-13.69,-38.27,.803,.349,51,1.32]
+}
+// In a narrow frame favour the doorway and the path over a bisected hedge.
+const portraitShots={
+ manor:[-9.18,-5.28,.364,.185],
+ postcard:[-12.15,-9.44,.731,.292,58,1.76],
+ slope:[-6.81,25.42,.13,-.14,58,1.41],
+ vine:[-6.57,22.23,-.248,-.15,58,1.38],
+ end:[-13.69,-38.27,.929,.329,58,1.44]
 }
 function nearby(env,p){
  let found=Infinity, best=null
@@ -30,6 +41,8 @@ export function pilot(env){
  let hop=0,distance=0,automatic=false,targetYaw=0,targetPitch=0,lean=0,step=0
  let movementX=0,movementZ=0,viewID=null,moveID=null,cx=0,cy=0,touchTime=0,dx=0,dy=0
  let focus=null,go=0,label='',turnBack=0
+ const walkingEye=p.eye
+ let lens=1,shotEye=walkingEye
  const controlKey='KeyW KeyA KeyS KeyD ArrowUp ArrowDown ArrowLeft ArrowRight KeyR KeyT KeyG KeyP KeyE KeyH ShiftLeft ShiftRight KeyV'.split(' ')
  if(mobile||innerWidth<=720)hint.textContent='左侧移动　·　右侧环顾　·　轻点脚印漫步'
  help.textContent=mobile||innerWidth<=720?'拖动左侧摇杆行走，右手滑动环顾。\n点脚印沿路漫步，再点可停下。\n太阳换时辰，相机存图，小屋回拱门。':'WASD  行走　·　Shift  快走　·　拖动环顾\n↑ ↓  前后　·　← →  转身　·　E  互动\nG  漫步　·　T  时辰　·　M  原曲\nR  回拱门　·　P  存图　·　V  隐藏界面'
@@ -60,13 +73,22 @@ export function pilot(env){
  }
  function place(key){
   toggleAuto(false)
-  const [x,z,yaw,pitch]=(key==='manor'&&innerWidth/innerHeight<.82)?[-9.18,-5.28,.364,.185]:(shots[key]||shots.gate)
+  const [x,z,yaw,pitch,fov=58,eye=walkingEye]=
+   (camera.aspect<.82&&Object.hasOwn(portraitShots,key)?portraitShots[key]:shots[key])||shots.gate
+  lens=Math.tan(58*Math.PI/360)/Math.tan(fov*Math.PI/360)
+  shotEye=eye
   p.x=x;p.z=z;p.y=ground(x,z);p.yaw=targetYaw=yaw;p.pitch=targetPitch=pitch
   lean=0;step=0;hop=0;locate();sync()
   state.view=key
   state.x=p.x.toFixed(2);state.z=p.z.toFixed(2);state.yaw=p.yaw.toFixed(3);state.route=distance.toFixed(1)
  }
  function sync(){
+  // Settle into a walking lens by *distance* travelled, never a timed zoom.
+  // Thus drag, frame-rate changes and standing still keep the composition.
+  const framed=1-smooth(.12,6.5,step/5.2)
+  const zoom=mix(1,lens,framed*smooth(.75,1.42,camera.aspect))
+  if(zoom!==camera.zoom){camera.zoom=zoom;camera.updateProjectionMatrix()}
+  p.eye=mix(walkingEye,shotEye,framed)
   camera.position.set(p.x,p.y+p.eye+hop,p.z)
   camera.rotation.set(p.pitch,p.yaw,lean,'YXZ')
   camera.updateMatrixWorld()
@@ -179,12 +201,19 @@ export function pilot(env){
    if(turnBack<=0&&viewID==null){
     const arrival=smooth(length-9,length-2,distance)
     const facade=smooth(46,53,distance)*(1-smooth(57,67,distance))
-    const plaza=turn(face(p.x,p.z,ahead.x,ahead.z),face(p.x,p.z,-20,-25),facade*.77)
+    // On the optional walk let the valley unfold, then look through the
+    // arch. The old downhill tangent pointed into the gravel at both bends.
+    const overlook=1-smooth(11,18,distance)
+    const downhill=1-smooth(21,29,distance)
+    const road=turn(face(p.x,p.z,ahead.x,ahead.z),face(p.x,p.z,-11,-12),.65*overlook)
+    const plaza=turn(road,face(p.x,p.z,-20,-25),facade*.77)
     const bearing=turn(plaza,face(p.x,p.z,-21,-44),arrival)
     targetYaw=turn(targetYaw,bearing,1-Math.exp(-dt*2.7))
     const slope=Math.atan2(ground(ahead.x,ahead.z)-p.y,5.3)
     const facadePitch=Math.atan2(10.9-(p.y+p.eye),Math.hypot(p.x+20,p.z+25))
-    const eyeLine=mix(clamp(slope*.65-.11,-.44,.10),facadePitch*.73,facade*.7)
+    const reveal=mix(-.112,-.18,smooth(12,21,distance))
+    const groundLine=mix(clamp(slope*.65-.11,-.42,.10),reveal,downhill)
+    const eyeLine=mix(groundLine,facadePitch*.82,facade*.84)
     targetPitch=mix(targetPitch,mix(eyeLine,.29,arrival),1-Math.exp(-dt*2.1))
    }
    if(distance>length-.17){toggleAuto(false);toast('到了玻璃花房。四下看看吧。')}
@@ -210,7 +239,7 @@ export function pilot(env){
    const value=typeof focus.label==='function'?focus.label():focus.label
    use.hidden=!value;use.textContent=(mobile?'':'E　')+value
   }else if(!use.hidden)use.hidden=true
-  const landmark=labels.find(v=>v[1]>distance)?.[0]||'玻璃花房'
+  const landmark=state.view==='postcard'&&step<11?'画中花径':labels.find(v=>v[1]>distance)?.[0]||'玻璃花房'
   if(landmark!==label){label=landmark;where.textContent=label}
   if(touchTime&&performance.now()-touchTime>5900)document.body.classList.add('quiet')
   state.x=p.x.toFixed(2);state.z=p.z.toFixed(2);state.yaw=p.yaw.toFixed(3);state.route=distance.toFixed(1)

@@ -41,48 +41,49 @@ function paint(env){
        d.shadowBias,d.shadowRadius,vDirectionalShadowCoord[0]);
     #endif
     vec3 n=normalize(axis)*(gl_FrontFacing?1.:-1.);
-    vec3 eye=normalize(cameraPosition-point);
     float thin=step(.5,blade.z)*(1.-step(2.5,blade.z));
-    vec3 halfV=normalize(eye+sunDir);
     float ndl=dot(n,sunDir);
-    float spec=pow(max(0.,dot(n,halfV)),27.);
     vec3 base=pigment;
-    float gloss=.042;
     float along=blade.y, across=abs(blade.x);
+    float gold=0.;
+    float fruit=0.;
     if(blade.z>.5 && blade.z<1.5){
-     // Faint reversed herringbone and a single warm margin on a waxy leaf.
+     // A crease and a one-sided wash articulate the fold. No mirror lobe.
      float scale=1.-smoothstep(.045,.21,fwidth(blade.x));
-     float edge=1.-smoothstep(.014,.059,across);
+     float edge=1.-smoothstep(.014,.079,across);
      float vein=abs(fract(5.1*along-.84*across-1.49*across*along+.5)-.5);
-     base*=1.+scale*(.49*edge+.21*(1.-smoothstep(.0,.09,vein))+.2*smoothstep(.91,.98,across));
-     gloss=.11;
+     base*=1.+scale*(.25*edge+.13*(1.-smoothstep(.0,.105,vein)));
+     base*=mix(vec3(.76,.96,1.20),vec3(1.08,1.,.83),smoothstep(-.19,.13,blade.x+.18*along));
+     gold=smoothstep(.48,.94,along+.19*blade.x);
     }else if(blade.z>1.5 && blade.z<2.5){
-     base*=1.+.08*cos(blade.x*22.+along*4.)*along;
-     gloss=.034;
+     base*=1.+.04*cos(blade.x*22.+along*4.)*along;
+     base*=mix(vec3(.91,.73,.88),vec3(1.09,1.,.99),smoothstep(.29,.72,along));
+     gold=smoothstep(.78,.97,along-.09*blade.x);
     }else if(blade.z>2.5 && blade.z<3.5){
      vec2 u=(point.xy+point.z*vec2(.52,.87))*1.08;
      vec2 freckle=texture2D(dustTex,u).rg;
-     base*=1.-.24*smoothstep(.65,.8,freckle.g);
-     gloss=.23;
+     base*=1.-.28*smoothstep(.65,.8,freckle.g);
+     // A broken painted highlight remains tied to the sun as the camera moves.
+     fruit=smoothstep(.86,.95,ndl+.075*freckle.r)*smoothstep(.25,.39,along)*(1.-smoothstep(.56,.68,along));
     }else if(blade.z>3.5){
-     // Cut surfaces use two non-coincident projections so the leaf fill
-     // never stretches into stripes on a vertical hedge.
+     // Two cross-projections keep the cut hedge readable from all angles.
      vec2 u=point.xz+point.y*vec2(.38,1.31);
      vec2 v=point.xy+point.z*vec2(1.11,.41);
-     vec3 fleck=texture2D(dustTex,.101*u).rgb;
-     vec3 speck=texture2D(dustTex,.11*v).rgb;
+     vec3 fleck=texture2D(dustTex,.083*u).rgb;
+     vec3 speck=texture2D(dustTex,.09*v).rgb;
      vec3 wash=texture2D(dustTex,.024*u).rgb;
-     float detail=smoothstep(.32,.84,.5*fleck.g+.5*speck.b);
-     base*=.43+.57*detail+.52*wash.b+.27*smoothstep(.68,.76,fleck.r);
-     base+=.095*vec3(.52,.67,.067)*smoothstep(.57,.71,.59*speck.g+.41*fleck.b);
-     gloss=.008;
+     float detail=smoothstep(.40,.72,.5*fleck.g+.5*speck.b);
+     base*=.61+.31*detail+.41*wash.b+.15*smoothstep(.68,.76,fleck.r);
+     gold=smoothstep(.54,.74,.59*speck.g+.41*fleck.b);
     }
-    float shade=mix(max(0.,ndl),abs(ndl)*.64+.2*max(0.,ndl),thin);
-    vec3 fill=mix(vec3(.30,.42,.56),vec3(.049,.096,.203),moonFlux)*(.86+.25*n.y);
-    vec3 key=mix(vec3(1.),sunColor,.75)*lit*(.15+1.06*sunFlux);
-    vec3 c=base*(fill+key*(.105+shade));
-    float rim=pow(max(0.,1.-dot(n,eye)),3.);
-    c+=key*(gloss*spec+thin*base*rim*.18);
+    float face=mix(ndl,.79*abs(ndl)+.08,thin);
+    float sunlit=(.26*max(0.,face)+.74*smoothstep(.1,.58,face))*smoothstep(.14,.84,lit);
+    float up=mix(n.y,abs(n.y),thin);
+    vec3 fill=mix(vec3(.29,.43,.66),vec3(.067,.129,.242),moonFlux)*(.87+.19*up);
+    vec3 key=mix(vec3(1.06,.98,.77),sunColor,.52)*(.11+sunFlux);
+    vec3 c=base*(fill+key*(.10+.85*sunlit));
+    c+=key*sunlit*(gold*base*vec3(.23,.14,.036)+fruit*vec3(.135,.097,.043));
+    c+=(1.-sunlit*sunFlux)*mix(vec3(.006,.022,.032),vec3(.033,.009,.021),step(1.5,blade.z)*(1.-step(3.5,blade.z)));
     gl_FragColor=vec4(c,1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -157,18 +158,19 @@ export function parterre(env){
  }
  function leaf(origin,a,length,rise,color,tilt=0,wide=.345,bend=.25,curl=.14){
   const X=cos(a),Z=sin(a),t=sin(tilt),c=cos(tilt)
-  const n=length>.20?6:4
-  surface(n,2,(u,v)=>{
+  const hero=length>.235,n=hero?8:4
+  const sway=sin(origin.x*7+origin.y*3+a)
+  surface(n,hero?4:2,(u,v)=>{
    const side=2*u-1
-   const radius=length*wide*pow(Math.max(.001,sin(PI*v)),.77)*(1.22-.47*v)
+   const radius=length*wide*pow(Math.max(.001,sin(PI*v)),.73)*(1.33-.64*v)*(1+.078*sway*side)
    const d=radius*side
    const step=v*length
-   const cross=c*d
-   const p=local(origin,X*step-Z*cross,rise*v+bend*length*sin(PI*v)+t*d+curl*Math.abs(d),Z*step+X*cross)
-   vertex(p,color,(.63+.5*v)*(u===1?.90:1),side,v,1)
+   const cross=c*d+sway*length*.157*sin(v*PI)
+   const p=local(origin,X*step-Z*cross,rise*v+bend*length*sin(PI*v)+t*d+curl*Math.abs(d)+length*.058*(side*side+.78*side*sway)*sin(PI*v),Z*step+X*cross)
+   vertex(p,color,(.60+.54*v)*(1-.09*side),side,v,1)
   })
  }
- const greens=[0x386b2e,0x558f37,0x44722d,0x3e832f,0x759939,0x77a53c]
+ const greens=[0x356c48,0x41883c,0x327347,0x548a38,0x8ba639,0x84a946]
  const green=()=>greens[Math.floor(rng()*greens.length)]
  function floret(center,dir,r,kind=0){
   const [h,v,w]=frame(dir,rng()*tau)
@@ -194,12 +196,12 @@ export function parterre(env){
  function rose(center,dir,r,bud=false,hero=false){
   const [h,v,w]=frame(dir,rng()*tau)
   const plies=bud?2:hero?4:3
-  const base=0xdf4a08,tip=0xffe16a
+  const base=0xd7301c,tip=0xffe491
   for(let j=0;j<plies;j++){
    const f=j/(plies-1),n=bud?4:3+j,spread=1.33*PI/n
    const shift=tau*rng()
-   const back=blend(base,0xff9816,.09+.61*f)
-   const lip=blend(0xffaf12,tip,f)
+   const back=blend(base,0xfa751f,.09+.61*f)
+   const lip=blend(0xff9d32,tip,f)
    for(let i=0;i<n;i++){
     const a=i/n*tau+shift,flex=vary(.88,1.09)
     surface(hero?5:3,hero?6:4,(u,t)=>{
@@ -453,7 +455,8 @@ export function parterre(env){
  border(-19.22,-39.03,-23.16,-39.08,5,.62)
  finish('修剪园 · 树篱与阶梯紫杉',103)
  topiary(-9.99,17.69,.81,true)
- topiary(-14.51,-12.55,.92)
+ // Keep the front door visible from the bridge approach.
+ bush(-14.51,-12.75,.84,.54,9,false,.95)
  topiary(-5.47,-12.18,.915)
  topiary(-7.82,-40.5,1.13)
  topiary(-.57,-32.23,1.12,true)

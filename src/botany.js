@@ -28,16 +28,16 @@ function herbarium(T) {
     b.beginPath();b.moveTo(x+w,y-h)
     b.quadraticCurveTo(xi-d,yi-d*.55,x,y)
     b.quadraticCurveTo(xi-d*.68,yi-d*.42,x+w,y-h)
-    b.fillStyle='rgba(252,254,189,.33)';b.fill()
+    b.fillStyle='rgba(235,244,139,.20)';b.fill()
   }
   function pasture(t) {
     const rush=t===4, sky=t===3, cool=t===1
     const shade=cool?'#255d49':sky?'#4c622a':'#345728'
     const top=cool?['#95c467','#72aa66','#5b9e60']:sky?['#bdd85a','#d5df65','#a1c450']:['#a5c946','#8ab345','#bfd961','#76ac4c']
-    for(let i=0;i<(rush?34:76);i++){
+    for(let i=0;i<(rush?28:49);i++){
       const x=38+r()*178, h=(1-Math.pow((x-125)/115,2)*.47)*(i<15?range(115,215):range(35,148))
       const w=clamp(range(-36,73)+(x-128)*.18,6-x,250-x)
-      reed(x,247-r()*3,w,h,range(2,8)*(rush?1.7:1),shade,top[i%top.length],range(-26,15),i%3!==0)
+      reed(x,247-r()*3,w,h,range(3,10)*(rush?1.65:1.22),shade,top[i%top.length],range(-26,15),i%3!==0)
     }
   }
   function rosette(t){
@@ -48,7 +48,7 @@ function herbarium(T) {
       const d=range(17,32), a=range(-20,30)
       reed(x,247,w,h,d,lo,tips[i%3],a)
       b.beginPath();b.moveTo(x,245);b.quadraticCurveTo(x+w*.38+a*.9,247-h*.67,x+w,247-h)
-      b.strokeStyle='rgba(239,244,179,.47)';b.lineWidth=1.6;b.stroke()
+      b.strokeStyle='rgba(215,239,156,.30)';b.lineWidth=1.6;b.stroke()
     }
   }
   function fern(){
@@ -297,7 +297,7 @@ void main(){
     p=root.xyz+aux.xyz*position.x+vec3(0.,root.w*rise,0.);
     // Keep a readable strip of ground beneath each tuft, with tips crossing planes.
     p.xz+=vec2(-aux.z,aux.x)*(.19*rise*rise);
-    vField=vec4(rise,fract(aux.w)*1.36,0.,0.);
+    vField=vec4(rise,fract(aux.w)*1.36,tile,0.);
   #else
     rise=position.y;
     mat2 spin=mat2(aux.x,aux.y,-aux.y,aux.x);
@@ -353,43 +353,49 @@ void main(){
   float lift=clamp(vField.x,0.,1.);
   vec3 paint;
   float silk=0.;
-  float edge=0.;
-  vec3 eye=normalize(cameraPosition-vWorld);
-  float glint=pow(max(0.,dot(sunVec,-eye)),4.);
+  float crest=0.;
   #ifdef PATCH
     vec4 leaf=texture2D(plate,vPlate);
     float threshold=mix(.47,.30,smoothstep(4.,60.,length(cameraPosition-vWorld)));
     if(leaf.a<threshold) discard;
     paint=pow(clamp(leaf.rgb/leaf.a,0.,1.),vec3(2.18));
-    paint*=mix(vec3(.86,.9,.98),vec3(1.04,1.02,.97),lift);
+    paint*=mix(vec3(.52,.88,1.39),vec3(1.12,1.04,.89),smoothstep(.17,.85,lift));
+    silk=step(8.,vField.z)*(1.-step(12.,vField.z))*smoothstep(.36,.62,lift);
     // A slightly lighter, broken root line makes the blade fans read as
     // individual tips instead of dark bars across the cut lawn.
-    paint=mix(vec3(.16,.295,.065),paint,smoothstep(.066,.341,lift));
-    edge=lift*lift*(.22+glint);
+    paint=mix(vec3(.086,.225,.061),paint,smoothstep(.066,.341,lift));
+    crest=smoothstep(.56,.83,lift)*(.18+.36*vField.w);
   #else
     paint=vPigment;
     if(vSurface.z>.5 && vSurface.z<1.5){
       silk=1.;
       float v=vSurface.y, u=vSurface.x-.5;
       float amber=1.-smoothstep(.035,vField.z>1.5?.271:.46,v);
-      vec3 hue=vField.z<.5?vec3(.966,.954,.843):
-               vField.z<1.5?vec3(1.,.546,.066):
-               vField.z<2.5?vec3(.348,.185,.913):vec3(.107,.091,.756);
-      vec3 heart=vField.z<1.5?vec3(.94,.37,.031):vec3(.797,.763,.926);
+      vec3 hue=vField.z<.5?vec3(1.,.953,.816):
+               vField.z<1.5?vec3(1.,.52,.05):
+               vField.z<2.5?vec3(.443,.227,.891):
+               vField.z<3.5?vec3(.154,.137,.803):vec3(1.,.173,.137);
+      vec3 heart=vField.z<1.5?vec3(1.,.36,.025):
+                 vField.z<3.5?vec3(.976,.811,.62):vec3(.76,.061,.115);
       float ridges=cos((u*6.7+.11*sin(3.8*v+u*2.))*6.283);
-      float phase=smoothstep(.04,.75,v);
-      vec3 normal=normalize(cross(dFdx(vWorld),dFdy(vWorld)));
-      float facet=abs(dot(normal,sunVec));
-      paint*=mix(heart,hue,1.-amber)*(.82+.32*facet);
+      // A continuous dye wash, then a broad second tone on upturned curls.
+      // Opposite petals share the paper colour rather than a white rim.
+      paint*=mix(heart,hue,1.-amber);
+      float litFold=smoothstep(.15,.59,v+.16*u);
+      paint*=mix(vec3(.76,.67,.9),vec3(1.03,1.,1.),litFold);
       #ifndef LOW
         // Veins diverge towards the rim. Damp contrast at grazing angles.
         float detail=1.-smoothstep(.025,.15,fwidth(u));
-        paint*=1.+detail*(.026*ridges+.09*pow(.5+.5*ridges,8.)-.055*cos(13.*u+3.*v));
-        paint=mix(paint,vec3(1.,.97,.92),smoothstep(.79,1.,v)*.12);
-        edge=phase*(.14*pow(1.-abs(dot(normal,eye)),2.)+.23*glint);
+        vec3 area=cross(dFdx(vWorld),dFdy(vWorld));
+        float facet=abs(dot(area,sunVec))*inversesqrt(max(1.e-22,dot(area,area)));
+        float fold=smoothstep(.28,.72,facet+.21*u);
+        paint*=.88+.17*fold+detail*(.027*ridges-.046*cos(13.*u+3.*v));
+        crest=fold*smoothstep(.62,.93,v+.18*u);
+        paint=mix(paint,vec3(1.,.86,.58),crest*(vField.z>3.5?.27:.073));
       #endif
     } else if(vSurface.z>1.5 && vSurface.z<2.5) {
-      paint*=.94+.19*pow(1.-abs(2.*vSurface.x-1.),8.);
+      paint*=mix(vec3(.62,.85,1.34),vec3(1.06,1.,.91),smoothstep(.24,.81,vSurface.y));
+      crest=smoothstep(.68,.92,vSurface.y);
     }
   #endif
   float lit=1.;
@@ -398,19 +404,26 @@ void main(){
     lit=getShadow(directionalShadowMap[0],sunShadow.shadowMapSize,sunShadow.shadowIntensity,
        sunShadow.shadowBias,sunShadow.shadowRadius,vDirectionalShadowCoord[0]);
   #endif
-  vec3 open=vec3(.322,.444,.564)+(.685*lit+.026*vField.w)*mix(vec3(.93,.94,.98),sunInk,.65);
-  vec3 moon=mix(vec3(.061,.116,.205),vec3(.16,.25,.42),silk);
+  // Light is grouped in broad swathes. Distant flowers merge into their
+  // own pigments instead of disappearing into desaturated green flecks.
+  float sunlit=smoothstep(.20,.86,lit+.11*vField.w);
+  vec3 open=mix(vec3(.25,.40,.63),mix(vec3(1.14,1.07,.91),sunInk,.46),sunlit);
+  vec3 moon=mix(vec3(.052,.126,.237),vec3(.22,.31,.48),silk);
   vec3 sky=mix(moon,open,day);
-  vec3 rim=mix(vec3(.032,.066,.125),vec3(.33,.24,.093),day)*edge*lit;
-  float ground=mix(.71,1.,smoothstep(.04,.71,lift));
-  vec3 col=paint*sky*vField.y*ground+rim*max(paint,vec3(.073));
+  float ground=mix(.66,1.,smoothstep(.03,.64,lift));
+  vec3 col=paint*sky*vField.y*ground;
+  col+=day*sunlit*crest*paint*vec3(.19,.115,.035);
+  col+=vec3(.004,.014,.022)*(1.-sunlit*day)*(1.-silk)*ground;
   float vista=smoothstep(13.,57.,length(cameraPosition-vWorld));
-  col=mix(col,vec3(.124,.253,.059)*sky*vField.y,(silk>.5?.067:.18)*vista);
+  col=mix(col,vec3(.118,.253,.069)*sky*vField.y,mix(.14,.025,silk)*vista);
   #ifndef PATCH
-    // Petal cups become tiny amber lanterns after dark.
-    float inside=1.-smoothstep(.21,.73,vSurface.y);
+    // Warm pinpricks only along the gold rows. Preserve a cool blue mass
+    // beneath the pearl-white cups and the sky's reflected violet on irises.
+    float inside=1.-smoothstep(.19,.65,vSurface.y);
     float seed=step(2.5,vSurface.z);
-    col+=lunar*(silk*vec3(.023,.043,.078)+vec3(.72,.29,.034)*(.91*seed+.43*inside*silk));
+    float gold=step(.5,vField.z)*(1.-step(1.5,vField.z));
+    col+=lunar*(silk*vec3(.011,.024,.047)+vec3(.69,.252,.038)*
+      ((.21+.48*gold)*seed+(.067+.19*gold)*inside*silk));
   #endif
   gl_FragColor=vec4(col,1.);
   #include <tonemapping_fragment>
@@ -536,7 +549,9 @@ function plant(env) {
     if((cx/41)**2+((cz+4)/53)**2>1)continue
     const wet=edge(cx,cz),g=drift(cx,cz)
     if(wet<-.1||r()>smooth(.28,.66,g)*.94+.06)continue
-    const hue=tint(cx,cz,wet),base=range(.57,.92),count=3+Math.floor(r()*6)
+    // Apricot poppies grow on warm dry folds, never in the iris marsh.
+    const orchard=wet>3 && noise(.23*cx-6,.21*cz-1)>.686
+    const hue=orchard?4:tint(cx,cz,wet),base=range(.59,.94),count=3+Math.floor(r()*6)
     const d=range(-1.1,1.1)
     for(let j=0;j<count;j++){
       const a=j*2.4, f=Math.sqrt(j)*range(.28,.58)
@@ -554,7 +569,16 @@ function plant(env) {
     [-11.82,10.4,1.42,.84,3,25],[-5.9,9.4,1.11,.86,3,41],[-3.98,8.98,.94,.74,3,26],[-1.73,10.49,.82,.66,0,21],
     [-6.59,-10.6,1.68,.93,0,22],[-9.1,-14.2,1.82,.84,1,20],
     [5.1,-16.51,2,.79,2,39],[11.5,-23,2.67,.92,0,36],
-    [-4,-46.1,1.85,.77,2,24],[-16,-40,2,.9,0,26]
+    [-4,-46.1,1.85,.77,2,24],[-16,-40,2,.9,0,26],
+    // Larger sweeps on the path bends frame a walk rather than tessellate it.
+    [-2.79,34.81,.91,.93,4,19],[2.44,34.36,.95,.87,4,23],[-.16,29.74,1.06,.74,1,21],
+    [-8.71,23.01,1.74,.81,4,34],[-3.25,22.34,1.84,.81,4,31],
+    [-7.36,15.29,1.28,.82,4,25],[-1.74,15.81,1.19,.84,1,25],[-11.35,-13.83,1.55,.85,4,23],
+    [7.46,-21.95,2.35,.78,4,32],[14.49,-27.8,2.56,.83,4,45],[-11,-46.44,1.8,.73,4,28],
+    [-13.13,-12.49,1.12,.96,4,28],[-14.08,-12.63,.84,.86,0,19],[-13.62,-13.91,1.03,.97,2,23],
+    [-15.92,-13.96,.80,.78,4,21],[-15.28,-9.37,.86,.71,1,21],[-17.02,-10.04,.89,.77,0,17],[-16.06,-13.41,.69,.68,1,19],
+    [-16.47,-14.36,.82,.78,2,18],[-16.27,-15.61,1.16,.71,0,32],[-17.04,-16.13,.91,.76,4,20],
+    [-16.48,-17.17,1.36,.71,1,22],[-18.09,-16.95,.91,.69,2,23],[-17.29,-18.27,.91,.68,0,21]
   ]
   for(const [cx,cz,radius,h,hue,count] of banks){
     env.shade(cx,cz,radius*1.14,.18)

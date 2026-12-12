@@ -26,7 +26,7 @@ function cumulus(T,mobile){
  }
  // Choose the silhouettes with the two gaps over the manor and hillside.
  const groups=[[-.81,.225,.39,.115],[-.47,.135,.235,.075],
-  [-.186,.169,.279,.166],[.38,.143,.255,.085],[.69,.219,.148,.064],
+  [-.258,.156,.247,.148],[.41,.143,.24,.123],[.69,.219,.148,.064],
   [1.06,.317,.33,.18],[1.52,.15,.42,.16],[2.08,.165,.34,.21],
   [2.65,.176,.51,.14],[3.12,.24,.33,.088],[-2.93,.19,.24,.13],
   [-2.33,.222,.34,.128],[-1.95,.36,.26,.092],[-1.62,.162,.33,.162],[-1.18,.137,.28,.18]]
@@ -61,7 +61,7 @@ function cumulus(T,mobile){
 function firmament(env){
  const {T,scene,frame,mobile}=env
  const dome=new T.Mesh(new T.SphereGeometry(765,36,18),new T.ShaderMaterial({
-  uniforms:{...frame,cumulusTex:{value:cumulus(T,mobile)}},side:T.BackSide,depthWrite:false,
+  uniforms:{...frame,moonDir:{value:env.moonDir},cumulusTex:{value:cumulus(T,mobile)}},side:T.BackSide,depthWrite:false,
   vertexShader:`
    varying vec3 aiming;
    void main(){
@@ -72,28 +72,49 @@ function firmament(env){
   fragmentShader:air+`
    varying vec3 aiming;
    uniform sampler2D cumulusTex;
+   uniform vec3 moonDir;
    void main(){
     vec3 d=normalize(aiming);
     float elev=max(0.,d.y),facing=sat(dot(d,sunDir));
-    vec3 sky=mix(airColor,skyColor,pow(sat(elev*1.88),.66));
+    // Pigment rises from a strip of reflected sunset into deep lapis.
+    // The cool evening is illuminated from the side, not a grey day filter.
+    float dusk=amber*sunFlux;
+    float openSky=smoothstep(.085,.525,elev);
+    vec3 sky=mix(airColor,skyColor,.14+.86*openSky);
+    vec3 peach=mix(vec3(1.23,.53,.22),vec3(.36,.264,.525),smoothstep(.068,.274,elev));
+    vec3 west=mix(peach,skyColor,smoothstep(.174,.398,elev));
+    sky=mix(sky,west,dreamAmount);
+    float ribbon=exp(-sqr((elev-.21)*8.9));
+    sky+=vec3(.065,.115,.095)*ribbon*sunFlux;
+    // A higher belt of clear turquoise skylight above the western roofs.
+    sky+=vec3(.036,.138,.115)*exp(-sqr((elev-.54)*4.5))*sunFlux;
     float a=atan(d.x,-d.z);
     vec2 p=vec2(a-airTime*.0017,elev);
     // Fine angulated rolls on the edge of a large illuminated cumulus.
     vec2 tile=d.xz*vec2(23.,29.)+p.y*vec2(5.,44.)+vec2(-.019*airTime,0.);
     vec2 sway=vec2(rough(tile),rough(tile+7.48+airTime*.044))-.5;
     vec2 uv=(p+sway*vec2(.034,.019))*vec2(.15915494,.84882636)+vec2(.5,0.);
-    vec4 cloud=textureLod(cumulusTex,uv,.58);
+    vec4 cloud=textureLod(cumulusTex,uv,.48);
     float facingSky=dot(sunDir,vec3(cos(a),0.,sin(a)));
     float incident=sat(-.25+1.39*cloud.x+.55*(cloud.y-.5)*facingSky+.19*sway.y);
     float edge=smoothstep(.009,.955,cloud.w);
-    float scatter=sat(.037+.73*incident+.175*(1.-cloud.b)+.12*sway.x);
-    vec3 cloudLit=mix(vec3(.26,.46,.84),vec3(1.30,1.38,1.45)*mix(vec3(1.),sunColor,.245),scatter);
-    cloudLit=mix(cloudLit,vec3(.036,.068,.15)*(.47+incident*.74),moonFlux);
+    // Three brushed value families: reflected blue, apricot body, thin
+    // sunlit cap. The bands follow baked cloud normals, not screen height.
+    float scatter=sat(.037+.73*incident+.175*(1.-cloud.b)+.16*sway.x);
+    float pane=.43*scatter+.36*smoothstep(.24,.41,scatter)+.21*smoothstep(.62,.72,scatter);
+    float cap=smoothstep(.62,.93,incident+.24*(1.-cloud.b)+.08*sway.y);
+    vec3 body=mix(vec3(.24,.48,.91),vec3(1.18,1.29,1.42),pane);
+    vec3 sunset=mix(vec3(.145,.19,.43),vec3(1.33,.73,.38),pane);
+    sunset=mix(sunset,vec3(1.91,1.25,.69),cap*.69);
+    vec3 cloudLit=mix(body,sunset,dusk*.81);
+    cloudLit=mix(cloudLit,vec3(.037,.068,.176)*(.47+incident*.77),moonFlux);
+    vec3 amethyst=mix(vec3(.085,.114,.326),vec3(.72,.409,.45),pane);
+    amethyst=mix(amethyst,vec3(1.49,.773,.445),cap*.85);
+    cloudLit=mix(cloudLit,amethyst,dreamAmount);
     vec2 cir=d.xz/max(.16,.19+elev)*vec2(1.6,5.2)+vec2(.014,-.003)*airTime;
     float cirrus=smoothstep(.49,.72,mist(cir*1.34+sway*.38));
     sky=mix(sky,mix(sunColor,vec3(.12,.16,.29),moonFlux),.21*cirrus);
-    vec3 glow=sunColor*(1.-moonFlux*.91)*(pow(facing,6.)*.43+pow(facing,85.)*.91);
-    glow+=sunColor*moonFlux*pow(facing,291.)*.22;
+    vec3 glow=sunColor*sunFlux*(pow(facing,6.)*.43+pow(facing,85.)*.91);
     vec2 starUV=vec2(a,asin(clamp(d.y,-1.,1.)))*136.;
     vec2 key=floor(starUV);
     vec3 r=dn(key+.5).rgb;
@@ -101,10 +122,8 @@ function firmament(env){
     float galaxy=mist(d.xy*vec2(7.,16.)+13.)*pow(sat(1.-abs(d.y+.24*d.x-.58)),8.);
     sky+=vec3(.014,.032,.094)*galaxy*moonFlux;
     sky+=(step(.974,r.z)*glint*(.9+.27*sin(airTime*1.3+r.x*35.)))*moonFlux*elev*2.;
-    float radius=mix(.017,.026,moonFlux);
-    float disc=1.-smoothstep(radius-.0012,radius+.0012,length(d-sunDir));
-    float mare=rough((d.xy-sunDir.xy)*186.+4.);
-    sky+=sunColor*disc*mix(3.9,.96+.47*mare,moonFlux)+glow;
+    float sunDisc=1.-smoothstep(.016,.018,length(d-sunDir));
+    sky+=sunColor*sunDisc*3.9*sunFlux+glow;
     // The valley-facing sky opens into translucent, folded curtains. Low
     // and high filaments have separate hue and dissolve at their ends.
     if(dreamAmount>.002){
@@ -118,9 +137,26 @@ function firmament(env){
      float blue=exp(-sqr((yy-.24)*2.7))*(.3+.70*pleats);
      float purple=exp(-sqr((yy-.51)*2.4))*(.37+.63*folds*pleats);
      float scratch=exp(-sqr((yy+.14+.12*sin(a*8.2-t))*15.))*.42;
-     sky+=dreamAmount*wing*vec3(.14*blue+.27*purple+.07*green,.25*green+.10*blue+.1*scratch,.29*blue+.26*purple+.125*green);
+     sky+=dreamAmount*wing*vec3(.056*blue+.116*purple+.035*green,.21*green+.084*blue+.09*scratch,.22*blue+.17*purple+.085*green);
     }
-    sky=mix(sky,cloudLit+glow*.16,(.97-.38*moonFlux)*edge);
+    // A second body, not a magically reversed key. It rises through the
+    // clear part of the sky and is occluded by the moving clouds.
+    if(moonFlux>.001){
+     float radius=.026+.006*dreamAmount;
+     vec3 radial=(d-moonDir)/radius;
+     float distanceToMoon=length(radial);
+     float halo=.54/(1.+.59*sqr(distanceToMoon))+.16*exp(-.12*sqr(distanceToMoon));
+     float silver=smoothstep(.09,.64,moonFlux);
+     vec3 moonAir=vec3(.49,.73,1.07)*silver*halo;
+     sky+=moonAir;
+     float width=max(.022,fwidth(distanceToMoon));
+     float disc=1.-smoothstep(1.-width,1.+width,distanceToMoon);
+     float mare=rough(radial.xy*3.34+vec2(11.3,2.1));
+     vec3 moon=mix(vec3(.94,1.19,1.37),vec3(1.79,1.61,1.22),smoothstep(.29,.66,mare)+radial.x*.064);
+     sky=mix(sky,moon,silver*disc);
+     cloudLit+=moonAir*.29;
+    }
+    sky=mix(sky,cloudLit+glow*.16,(.988-.176*moonFlux)*edge);
     sky=mix(highHaze(d),sky,smoothstep(-.038,.096,elev));
     gl_FragColor=vec4(sky,1.);
     `+outColor+`
@@ -149,6 +185,16 @@ export function profile(a,layer,v) {
  const lines=(.055*roll+.018*spur+.025*cut+.02*gully)*v
  const crestShape=smooth(.018,.94,v)-.365*smooth(.94,1,v)
  let y=mix(3.4,height,crestShape+lines)
+ // Two distant slate shoulders leave a valley of open sky above the
+ // path. Change only the far watershed, never the waterfall geometry.
+ if(layer===3){
+  const crag=(centre,width)=>Math.exp(-2.6*Math.pow(Math.abs(a-centre)/width,1.65))
+  const west=Math.max(crag(-.373,.169),crag(-.293,.178)*.85,crag(-.435,.154)*.78)
+  const east=Math.max(crag(.291,.147),crag(.343,.145)*.81,crag(.213,.146)*.55)
+  const divide=Math.max(west,east)
+  const stone=noise(x*83+34,z*67+14)-.5
+  y+=divide*(28+10*cut+7*spur+3*stone)*smooth(.52,.914,v)
+ }
  if(step>0){
   const cliff=7.+9.*smooth(.0,.445,v)+13.*smooth(.445,.55,v)+1.6*smooth(.54,.695,v)+4.1*smooth(.69,.745,v)+2.1*smooth(.745,.914,v)-12.*smooth(.914,1.,v)
   const chisel=(1.29*spur+1.53*gully+.81*(roll-.5)+1.97*(noise(x*63+v*.11,v*5)-.5))*smooth(.029,.070,Math.abs(a-fallAzimuth))
@@ -163,8 +209,8 @@ function hills(env){
  const {T,scene,mobile,frame}=env,rand=random(7402081)
  const geometry=new T.BufferGeometry(),pos=[],normInfo=[],idx=[],trees=[]
  for(let layer=0;layer<4;layer++){
-  const m=Math.floor([1104,692,512,384][layer]*(mobile?.76:1))
-  const n=Math.floor([42,19,12,9][layer]*(mobile?.83:1))
+  const m=Math.floor([1104,692,512,802][layer]*(mobile?.76:1))
+  const n=Math.floor([42,19,12,12][layer]*(mobile?.83:1))
   for(let i=0;i<=m;i++){
    const a=(i/m-.5)*tau,ux=Math.sin(a),uz=-Math.cos(a)
    for(let j=0;j<=n;j++){
@@ -214,10 +260,24 @@ function hills(env){
     slate=mix(slate,grass,.62*smoothstep(.50,.71,block-.21*seam+.26*pane));
     float rock=1.-smoothstep(.43,.72,n.y+.25*(seam-.5)+.09*(pane-.5));
     vec3 base=mix(grass,slate,rock)*(.78+.215*pane+.26*seam);
-    vec3 sky=zenith*(.24+.37*sat(n.y))*lum.x;
-    float clouds=smoothstep(.26,.56,rough(wPos.xz*.041+vec2(.012,.004)*airTime+.22*cove.xy));
-    float direct=(.135+.865*sat(dot(n,sunDir)))*(.37+.63*clouds);
+    // Hills are painted in broad strokes; small changes in the normal
+    // alone should not split a whole hillside into grey salt and pepper.
+    vec3 sky=zenith*(.32+.50*sat(n.y))*lum.x;
+    float clouds=smoothstep(.34,.54,rough(wPos.xz*.028+vec2(.009,.003)*airTime+.13*cove.xy));
+    float nl=sat(dot(n,sunDir));
+    float brush=.36*nl+.42*smoothstep(.24,.44,nl)+.22*smoothstep(.66,.85,nl);
+    float direct=(.085+.93*brush)*(.36+.64*clouds);
     vec3 color=base*(sky+sunColor*lum.y*direct);
+    color=mix(color,color*vec3(.49,.93,1.35)+vec3(.008,.013,.036),
+              (.34+.39*(1.-direct))*dreamAmount);
+    float overRidge=smoothstep(182.,296.,length(wPos.xz));
+    vec3 ridge=mix(vec3(.018,.055,.118),vec3(.131,.22,.28),.71*brush+.29*block);
+    // Broken sun catches the far ridgeline and a handful of high facets.
+    float crest=smoothstep(86.,117.,wPos.y+5.*pane+4.*chisel);
+    float edge=.09+.66*smoothstep(.19,.78,nl-.12*(seam-.5));
+    vec3 chalk=mix(vec3(.149,.232,.456),vec3(1.07,1.03,1.02)*sunColor,edge);
+    ridge=mix(ridge,chalk,crest);
+    color=mix(color,ridge*(.32+.68*sunFlux+.43*dreamAmount),overRidge);
     color=horizon(color,wPos);
     gl_FragColor=vec4(color,1.);
     `+outColor+`
@@ -252,8 +312,9 @@ function forest(env,trees){
     p.xz+=vec2(viewMatrix[0][0],viewMatrix[2][0])*sprig.x;
     float rise=frond.y;
     float light=sat(.31+rise*.64+sprig.w*.33+frond.x*sunDir.x*.24);
-    vec3 color=mix(vec3(.008,.065,.043),vec3(.168,.304,.065),sprig.w*.82*(1.-.44*frond.z));
-    color*=zenith*lum.x*.56+light*light*sunColor*lum.y*(.47+.65*sprig.w);
+    vec3 color=mix(vec3(.011,.081,.077),vec3(.154,.29,.088),sprig.w*.82*(1.-.44*frond.z));
+    color*=zenith*lum.x*.71+light*light*sunColor*lum.y*(.45+.56*sprig.w);
+    color=mix(color,color*vec3(.55,.90,1.46)+vec3(.004,.008,.021),dreamAmount*.78);
     leaf=horizon(color,p);
     gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
    }

@@ -4,7 +4,7 @@ const {PI,sin,cos,abs,max}=Math,tau=2*PI
 const X=[1,0,0],Y=[0,1,0],Z=[0,0,1]
 const ROCK=0,WOOD=1,METAL=2,LEAF=3,WALL=6,SLATE=7,PANE=8
 const iron=0x244743,copper=0x486962,cream=0xf7dfb6,sill=0xe6cea3,umber=0x8e5637,
- plaster=0xe1c69b,slate=0x376674,zinc=0x456366,brass=0xd7a557
+ plaster=0xf2ce98,slate=0x385886,zinc=0x405574,brass=0xd7a557
 const plinth=0xcab795
 export function estate(env,tools){
  const {T,scene,mobile}=env
@@ -74,18 +74,20 @@ export function estate(env,tools){
   const u=w/2
   p(u+.097,h+.08,.024,0x67513b,ROCK)
   p(u,h,.058,0x3b5559,PANE)
+  // Dark oak casements sit inside the pale stone reveals: rim, mullions
+  // and backlight should still separate when the whole house is 100px wide.
   for(let s of [-1,1]){
    const r=u*s
-   trim([r,0,.092],[r,h,.092],.083,.099,0xb89160)
+   trim([r,0,.092],[r,h,.092],.083,.099,0x8a5535,WOOD)
    trim([r+s*.095,-.041,.108],[r+s*.095,h+.076,.108],.139,.207,0xefd3a2)
    trim([r+s*.079,h-.052,.14],[r+s*.079,h+.088,.14],.239,.246,cream)
    trim([r+s*.086,.003,.142],[r+s*.086,.163,.142],.213,.224,cream)
-   if(detail)trim([r*.477,.03,.089],[r*.477,h-.022,.089],.034,.052,0xbe935b)
+   if(detail)trim([r*.477,.03,.089],[r*.477,h-.022,.089],.034,.052,0x9e633a,WOOD)
   }
-  trim([0,0,.119],[0,h,.119],.101,.139,0xf3d8aa)
+  trim([0,0,.119],[0,h,.119],.101,.139,0x9a613d,WOOD)
   for(let t of detail?[.017,.235,.466,.698,.982]:[.025,.339,.685,.978]){
    const thick=t>.66
-   trim([-u,h*t,thick?.121:.08],[u,h*t,thick?.121:.08],thick?.095:.036,thick?.128:.067,thick?0xf1d3a0:0xcb9f64)
+   trim([-u,h*t,thick?.121:.08],[u,h*t,thick?.121:.08],thick?.095:.036,thick?.128:.067,thick?0xb47c49:0x8f5938,WOOD)
   }
   for(let [b,t,w,d,col] of [[-.073,.152,.231,.351,sill],[-.16,.059,.174,.258,0xd3b083],[h+.096,.122,.244,.261,cream],[h+.19,.071,.304,.303,0xf0daaf]]){
    trim([-u-w,b,.127],[u+w,b,.127],t,d,col)
@@ -182,7 +184,7 @@ export function estate(env,tools){
    for(const side of [false,true]){
     const q=(s,x,z,y)=>side?[centre+d*x,y,axisZ+s*z]:[centre+s*x,y,axisZ+d*z]
     const len1=side?r:w,len2=side?rr:ww
-    face(q(-1,w,r,h),q(1,w,r,h),q(1,ww,rr,hh),q(-1,ww,rr,hh),side?0x315460:slate,SLATE,0,
+    face(q(-1,w,r,h),q(1,w,r,h),q(1,ww,rr,hh),q(-1,ww,rr,hh),side?0x2d4668:slate,SLATE,0,
      [.93,.93,1.03,1.03],[[-len1,u],[len1,u],[len2,v],[-len2,v]])
    }
   }
@@ -290,17 +292,24 @@ export function estate(env,tools){
      vec3 R=reflect(eye,N);float fres=pow(1.-abs(dot(eye,N)),3.);
      float field=texture2D(dustTex,R.xz*.042+R.y*.034).g;
      float cloud=texture2D(dustTex,R.xy*.058+.36).b;
-     float height=smoothstep(-.41,.82,R.y+.37*(field-.5));
-     vec3 blue=mix(vec3(.092,.208,.194),mix(airColor,skyColor,.56),height);
-     vec3 sky=blue+vec3(.094,.192,.219)*(.52+.63*field);
-     float flare=pow(max(dot(R,sunDir),.0),44.);
+     float height=smoothstep(-.25,.74,R.y+.27*(field-.5));
+     // A reflection is a long brush mark carried over *several* panes. It
+     // moves as you approach, without concealing the potted plants inside.
+     float stripe=R.x-.58*R.y+.23*R.z+.026*field;
+     float width=min(.17,max(.005,fwidth(stripe)));
+     float wash=1.-smoothstep(.032,.052+width,abs(stripe+.22));
+     wash+=.77*(1.-smoothstep(.004,.008+.67*width,abs(stripe+.128)));
+     wash+=.54*(1.-smoothstep(.017,.027+width,abs(stripe-.34)));
+     wash*=smoothstep(.17,.47,cloud+.36*field);
+     float flare=pow(max(dot(R,sunDir),.0),132.);
      vec2 edges=min(st,1.-st);
-     float rim=1.-smoothstep(.002,.042,min(edges.x,edges.y));
-     float band=smoothstep(.89,.96,sin(dot(R,vec3(9.,1.,7.5))+cloud*.69));
-     vec3 lit=sky*(.81+.34*cloud)+sunColor*(flare*.98+.153*band);
-     vec3 warm=mix(vec3(.78,.324,.068),vec3(.177,.32,.39),.28+.5*height);
-     vec3 res=mix(lit,warm,moonFlux);
-     float a=clamp(.19+.39*fres+.105*height+.16*rim+.37*flare+.1*band,.17,.82);
+     float rim=1.-smoothstep(.002,.038,min(edges.x,edges.y));
+     vec3 sky=mix(vec3(.011,.065,.082),mix(airColor,skyColor,.70),height);
+     vec3 lit=sky*(.69+.38*cloud)+sunColor*flare*1.53+vec3(.28,.416,.47)*wash;
+     float room=(1.-smoothstep(.0,.82,height))*(.23+.77*cloud);
+     vec3 warm=mix(vec3(.027,.072,.175),vec3(1.,.389,.085),room);
+     vec3 res=mix(lit,warm+vec3(.082,.184,.311)*wash,moonFlux);
+     float a=clamp(.119+.39*fres+.192*height+.124*rim+.44*flare+.318*wash,.115,.82);
      gl_FragColor=vec4(res,a);
      #include <tonemapping_fragment>
      #include <colorspace_fragment>

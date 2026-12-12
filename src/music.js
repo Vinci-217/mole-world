@@ -34,7 +34,7 @@ async function recording(retry) {
 
 export function init(env) {
   const button = document.getElementById('music')
-  const hosted = location.origin === owner && (location.pathname.startsWith('/mole-world/previews/mole-firefly/') || location.pathname.startsWith('/mole-world/previews/mole-manor/') || location.pathname.startsWith('/mole-world/previews/mole-meadow-atelier/') || location.pathname === '/mole-world/' || location.pathname === '/mole-world/index.html')
+  const hosted = location.origin === owner && (location.pathname.startsWith('/mole-world/previews/mole-painted/') || location.pathname.startsWith('/mole-world/previews/mole-firefly/') || location.pathname.startsWith('/mole-world/previews/mole-manor/') || location.pathname.startsWith('/mole-world/previews/mole-meadow-atelier/') || location.pathname === '/mole-world/' || location.pathname === '/mole-world/index.html')
   if (!button) return
   if (!hosted && !embedded.startsWith('data:')) {
     button.hidden = true

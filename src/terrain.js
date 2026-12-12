@@ -82,35 +82,51 @@ export function init(env) {
   s.fragmentShader=air+'\nuniform sampler2D pathGravel; varying vec3 bed; varying vec3 lawn; varying vec3 turf;\n'+s.fragmentShader
   s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',`
    vec2 field=lawn.xz;
-   float fine=rough(field*4.8+2.2);
-   float fleck=rough(field*38.);
-   float cloud=mist(field*.14+.34*dn(field*.06).xy);
-   float tuft=rough(field*1.03);
-   float leafPatch=smoothstep(.19,.74,cloud+.26*tuft-.11);
-   float ochre=smoothstep(.43,.73,rough(field*.078+33.2)+cloud*.22-.1);
-   vec3 green=mix(vec3(.053,.108,.025),vec3(.255,.368,.087),leafPatch);
-   green=mix(green,vec3(.35,.357,.089),ochre*.43);
-   green*=.78+.23*tuft+.2*fine+.04*fleck;
-   vec3 dune=mix(vec3(.23,.148,.082),vec3(.59,.443,.276),.38*cloud+.38*tuft+.24*fine);
-   float centerline=bed.x+(tuft-.5)*.31+(fine-.5)*.27+.09*fleck;
-   float trailMask=1.-smoothstep(.91,1.45,centerline);
+   // Long, tapered patches sit in the ground plane (not a camera overlay).
+   // The same coarse wash steers both pigment and the broken lawn boundary.
+   vec2 slope=twirl*field;
+   vec2 drift=dn(field*.29).xy-.5;
+   float cloud=mist(field*.138+.37*drift);
+   float tuft=rough(field*.89);
+   vec2 stroke=vec2(slope.x*1.35,slope.y*5.5)+drift*1.78;
+   vec4 brush=dn(stroke);
+   float fine=rough(field*3.39+2.2);
+   float fleck=dn(stroke*vec2(3.11,2.7)+brush.rg).r;
+   float grassy=cloud+.23*(tuft-.5)+.104*(brush.r-.5);
+   float midtone=smoothstep(.236,.64,grassy);
+   float tips=smoothstep(.538,.691,grassy+.104*(brush.g-.5));
+   float gleam=smoothstep(.619,.739,.54*brush.b+.28*tuft+.18*fleck);
+   vec3 green=mix(vec3(.034,.119,.058),vec3(.195,.371,.076),midtone);
+   green=mix(green,vec3(.324,.478,.090),.79*tips);
+   green+=vec3(.051,.051,.012)*gleam;
+   green*=.913+.118*tuft+.068*brush.g;
+   // Warm compacted clay below the cool slate flags. Most marks cling to
+   // the edge of the footpath, leaving its centre easy to follow by eye.
+   vec3 dune=mix(vec3(.247,.131,.076),vec3(.632,.407,.222),.39*cloud+.36*tuft+.25*fine);
+   float nib=smoothstep(.51,.70,.61*brush.a+.39*fine);
+   float centerline=bed.x+(tuft-.5)*.39+(fine-.5)*.34+.07*fleck+.18*(brush.b-.5)+.11*(nib-.5);
+   float trailMask=1.-smoothstep(.881,1.42,centerline);
+   float margin=smoothstep(.55,.92,centerline)*(1.-smoothstep(1.07,1.47,centerline));
+   dune*=1.-.24*margin;
+   trailMask*=1.-.24*margin*nib;
    vec2 stoneUv=field*.44;
    vec3 gravelBits=texture2D(pathGravel,stoneUv).rgb;
    float closeness=1.-smoothstep(9.,29.,distance(lawn,cameraPosition));
    float pebble=smoothstep(.035,.25,gravelBits.r);
    float grains=smoothstep(.54,.88,.34*fine+.66*fleck);
    vec3 stone=mix(vec3(.26,.19,.125),vec3(.82,.71,.52),gravelBits.g*.85+.02);
-   dune*=.78+.29*fine+.13*fleck+.18*grains;
+   dune*=.853+.2*fine+.084*fleck+.12*grains;
    dune*=1.-.19*gravelBits.b*(1.-pebble)*closeness;
-   dune=mix(dune,stone,pebble*closeness*.62);
+   dune=mix(dune,stone,pebble*closeness*(.43+.28*margin));
    vec3 ground=mix(green,dune,trailMask*.97);
    float slick=1.-smoothstep(.08,.83,bed.y+.7*(tuft-.5));
    float talus=1.-smoothstep(.58,.82,turf.y+.18*(fine-.5));
-   vec3 rock=mix(vec3(.083,.092,.083),vec3(.29,.257,.183),tuft*.6+fine*.4);
+   vec3 rock=mix(vec3(.054,.093,.106),vec3(.30,.244,.152),tuft*.66+brush.r*.34);
    ground=mix(ground,rock,max(talus,.92*slick));
    ground*=mix(vec3(.72,.92,1.03),vec3(1.),smoothstep(.09,1.28,bed.y));
    float speckle=1.-smoothstep(16.,36.,distance(lawn,cameraPosition));
-   ground*=1.+speckle*(fleck-.5)*.14;
+   ground*=1.+speckle*(fleck-.5)*.062;
+   ground*=mix(vec3(.802,.948,1.095),vec3(1.),bed.z);
    diffuseColor.rgb*=ground*bed.z;
   `).replace('#include <normal_fragment_begin>',`
    #include <normal_fragment_begin>
@@ -118,8 +134,13 @@ export function init(env) {
    float p0=gravelBits.r;
    vec2 relief=vec2(texture2D(pathGravel,stoneUv+vec2(.004,0.)).r-p0,
                     texture2D(pathGravel,stoneUv+vec2(0.,.004)).r-p0);
-   vec2 detail=bumps*.067-relief*trailMask*closeness*.77;
+   vec2 detail=bumps*.027-relief*trailMask*closeness*.53;
    normal=normalize(normal+mat3(viewMatrix)*vec3(detail.x,0.,detail.y));
+  `).replace('#include <aomap_fragment>',`
+   #include <aomap_fragment>
+   // Keep the brushwork underneath the actual shadow map.
+   reflectedLight.directDiffuse*=mix(vec3(1.018,1.012,.963),vec3(1.),moonFlux);
+   reflectedLight.indirectDiffuse*=vec3(.905,.979,1.112);
   `)
  }
  const obj=new T.Mesh(geo,mat)
