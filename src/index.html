@@ -9,11 +9,11 @@
 @font-face{font-family:brush;src:url(data:font/ttf;base64,__FONT__)}
 :root{color:#fffef3;--gold:#ffde94;--glass:linear-gradient(130deg,#183a48a1,#18243586);--edge:clamp(22px,3.1vw,64px);--base:max(32px,5vh);font:14px/1.4 "PingFang SC","Microsoft YaHei",sans-serif}
 *{box-sizing:border-box;touch-action:manipulation;user-select:none;-webkit-tap-highlight-color:transparent}
-body{margin:0;overflow:hidden;background:linear-gradient(#56abe6,#89bb6a)}
+body{margin:0;overflow:hidden;background:linear-gradient(#a8ddf1,#e1f7d4)}
 #world,.veil,#load{width:100%;height:100%;position:fixed;inset:0}
-#world{cursor:grab;touch-action:none;filter:saturate(1.1) contrast(1.045)}
+#world{cursor:grab;touch-action:none;filter:none}
 #world:active{cursor:grabbing}
-.veil{pointer-events:none;background:linear-gradient(to top,rgba(11,26,31,.61),transparent 22%),radial-gradient(ellipse at center,transparent 55%,rgba(21,19,42,.15)),linear-gradient(150deg,rgba(25,20,27,.3),transparent 23%)}
+.veil{pointer-events:none;background:linear-gradient(to top,rgba(24,48,67,.49),transparent 19%),linear-gradient(151deg,rgba(48,70,84,.26),transparent 23%)}
 .logo,nav,section,aside,footer,#toast,#joy{position:fixed;display:flex;align-items:center}
 .logo{pointer-events:none;left:var(--edge);top:clamp(23px,4.1vh,54px);flex-direction:column;filter:drop-shadow(0 2px 5px #3e1a3966)}
 h1{font:clamp(38px,3.6vw,64px)/1.13 brush,serif;letter-spacing:.09em;margin:0 -.09em 0 0;color:#fffced}
@@ -50,9 +50,9 @@ section{left:50%;transform:translateX(-50%);gap:22px;justify-content:center;text
 #toast.show{opacity:1;transform:translate(-50%,0)}
 #joy{display:none;left:24px;bottom:var(--base);width:88px;height:88px;border-radius:100%;background:#20373544;border:1px solid #fff8;justify-content:center;touch-action:none}
 #stick{border-radius:50%;background:#fff9eaa1;width:36px;height:36px;pointer-events:none}
-#load{display:grid;place-items:center;background:linear-gradient(157deg,#22525c,#3d816f);z-index:5;color:#fff4ce;font:20px serif;letter-spacing:5px;transition:opacity .55s;pointer-events:none}
+#load{display:grid;place-items:center;background:radial-gradient(ellipse at 50% 52%,#fffef7 2%,#f3fffb 32%,#c5efec 68%,#9ed7e5);z-index:5;color:#31706b;font:500 19px 'PingFang SC','Microsoft YaHei',sans-serif;letter-spacing:.18em;transition:opacity .36s;pointer-events:none;text-align:center}
 .hide :is(aside,footer,.logo,nav,section,.veil,#joy){display:none}
-@media(pointer:coarse){aside{display:none}#joy{display:flex}}
+@media(pointer:coarse),(any-pointer:coarse){aside{display:none}#joy{display:flex}}
 @media(max-width:960px){aside{font-size:0;gap:0}aside svg{margin-left:18px}nav{gap:9px}}
 @media(max-width:700px){
 :root{--edge:16px;--base:max(30px,env(safe-area-inset-bottom))}
@@ -87,12 +87,50 @@ dialog p{font-size:16px;line-height:1.95;letter-spacing:.045em;margin:12px 0}
 .note{font-size:13px;line-height:1.7;color:#e0e8debf;margin-top:17px}
 dialog a{color:var(--gold);text-underline-offset:4px}
 #book{max-width:560px;margin:auto}
+#book blockquote{border-left:2px solid #ffe4b39e;padding:5px 12px;margin:13px 0 1px;color:#f6f9e4;line-height:1.68}
+#book blockquote strong{margin-right:.65em;color:var(--gold);font-weight:500}
 #book img{width:100%;height:min(23vh,175px);object-fit:cover;border-radius:12px}
 #turn{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
 #turn button{padding:8px 17px;border:1px solid #ffdf96aa;color:#ffe1a0;border-radius:22px}
 @media(max-width:760px){#chart span,#full{display:none}#chart{padding:0;width:36px}#grid{gap:8px}#grid button{font-size:14px;letter-spacing:1px;aspect-ratio:.94}dialog p{font-size:15px}#toast{max-width:94vw;text-align:center;white-space:normal;width:max-content}}
-@media(max-width:475px){#photo,.logo svg{display:none}}
+@media(max-width:372px){#photo{display:none}}
 @media(max-height:540px) and (min-width:580px){#grid button{aspect-ratio:2.5}dialog{padding:16px;width:min(96vw,123vh)}dialog h2{font-size:18px;margin-bottom:10px}.note{margin-top:8px}}
+
+#air{display:flex;align-items:center;gap:6px;margin-top:16px;font-size:14px;letter-spacing:.05em}
+#air span{margin-right:auto;color:#fff2d4}
+#air button{border-radius:20px;border:1px solid #fff4bf59;min-width:61px;padding:6px 10px}
+#air button[aria-pressed="true"]{background:#ffdf9a;color:#473422;border-color:#ffdf9a}
+#score+.note{margin-top:10px}
+#score{display:flex;gap:5px;align-items:center;font-size:13px;color:#f7e9c8;margin-top:8px}
+#score span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;margin-right:auto}
+#score button{color:#ffdea6;padding:6px 9px;flex-shrink:0;border-bottom:1px solid #f1cda973}
+#score button[hidden]{display:none}
+@media (max-width:475px){#air{font-size:13px}#air button{min-width:45px;padding:6px 9px}h1{font-size:clamp(22px,6.24vw,28px)}}
+@media (min-width:476px) and (max-width:575px){h1{font-size:26px}}
+@media(max-height:540px) and (min-width:580px){#air{margin-top:8px}#air button{padding:4px 10px}}
+@media(max-width:475px){
+ .logo svg{display:none}nav{gap:4px}
+ body[data-scene=snow] h1{font-size:clamp(16px,5.66vw,26px)}
+}
+@media(max-width:360px){
+ :root{--edge:10px}
+ nav{gap:2px}nav button,#chart{width:32px;height:34px}
+}
+@media (prefers-reduced-motion:reduce){button,#load{transition:none}#points b{animation:none}}
+
+#nearby,#say{position:fixed;left:50%;transform:translateX(-50%);max-width:min(490px,84vw);width:max-content;text-align:center;pointer-events:none}
+#nearby{bottom:calc(var(--base) + 77px);padding:8px 17px;font-weight:550;letter-spacing:.06em;border:1px solid #fff9;border-radius:24px;background:#174a5dc7;box-shadow:0 2px 8px #4e6c6630;color:#feffed;backdrop-filter:blur(8px)}
+#nearby::before{content:'○';display:inline-block;font-size:15px;margin-right:.55em;color:#b5fff6;text-shadow:0 0 6px #b5fff6}
+#say{bottom:calc(var(--base) + 72px);padding:11px 18px;background:#fffdf1f2;border:1px solid #fff8d4;border-radius:15px;box-shadow:0 5px 14px #1d405830;color:#39586a;line-height:1.65}
+#say strong{margin-right:.7em;color:#167d77}
+#points b[data-id=talk]{line-height:12px;height:17px;min-width:23px;padding:0 4px;text-align:center;color:#387877;background:#fffcf1ed;box-shadow:0 1px 3px #27474233;border-radius:11px;font:600 15px/10px sans-serif;text-shadow:none;animation:none}
+#points b[data-id=talk]::after{content:'';position:absolute;left:9px;bottom:-4px;border:4px solid transparent;border-bottom:0;border-top:5px solid #fffcf1ed}
+.hide :is(#nearby,#say){display:none}
+@media(pointer:coarse),(any-pointer:coarse){#nearby,#say{bottom:calc(var(--base) + 103px);font-size:13px}}
+@media(max-width:360px){#nearby,#say{bottom:calc(var(--base) + 132px)}}
+@media(max-height:460px){#nearby,#say{bottom:calc(var(--base) + 59px);font-size:12px;padding:6px 13px}}
+#route-hint{border-left:1px solid #fff8;padding-left:12px;margin-left:3px}
+@media(max-width:1240px){#route-hint{display:none}}
 </style>
 </head>
 <body>
@@ -111,7 +149,7 @@ dialog a{color:var(--gold);text-underline-offset:4px}
 <button id="photo" aria-label="保存风景照"><svg viewBox="0 0 24 24"><path d="M4 6.7h3l2-3h6l2 3h3a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.7a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/></svg></button>
 <button id="full" aria-label="全屏"><svg viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M4 15v5h5m11-5v5h-5"/></svg></button>
 </nav>
-<aside><div class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div>移动<svg viewBox="0 0 20 24"><rect x="3" y="1.5" width="14" height="21" rx="7"/><path d="M10 6v4"/></svg>拖动视角</aside>
+<aside><div class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div>移动<svg viewBox="0 0 20 24"><rect x="3" y="1.5" width="14" height="21" rx="7"/><path d="M10 6v4"/></svg>拖动视角<span id="route-hint">走入光圈换景</span></aside>
 <section aria-label="观景点">
 <button class="jump" id="prev" aria-label="上一处"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
 <button id="name" title="回到当前观景点">花海入口</button>
@@ -120,8 +158,10 @@ dialog a{color:var(--gold);text-underline-offset:4px}
 </section>
 <footer><button id="tour"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M6 4q0-1 1-.5l13 8q1 .5 0 1l-13 8Q6 21 6 20Z"/></svg><span>自动漫游</span></button></footer>
 <div id="joy"><div id="stick"></div></div>
+<div id="nearby" role="status" hidden></div>
+<div id="say" aria-live="polite" hidden><strong></strong><span></span></div>
 <div id="toast" role="status"></div>
-<div id="load">正在走进画里…</div>
+<div id="load" role="status">正在走进画里…</div>
 <script>
 window.addEventListener('error',()=>{let l=document.querySelector('#load');if(l&&l.style.opacity!=='0')l.textContent="请使用支持 WebGL 2 的浏览器，并开启硬件加速"})
 </script>

@@ -1,40 +1,50 @@
 let timer
 function toast(msg){let el=$('#toast');el.textContent=msg;el.classList.add('show');clearTimeout(timer);timer=setTimeout(()=>el.classList.remove('show'),2100)}
 function target(){
- const i=slug.indexOf(location.hash.slice(1))
+ const i=slug.indexOf(location.hash.slice(1).split("/")[0])
  return i<0?5:i
+}
+// #academy/3 lands at the third camera without starting a tour or changing old links.
+function waypoint(){
+ const [id,stop]=location.hash.slice(1).split('/')
+ return slug.includes(id)&&/^[1-4]$/.test(stop)?Number(stop)-1:0
 }
 let stops=paths[target()]
 const shadeOfNight=()=>season===2?1:place===4?(season===1?.52:.69):0
 function change(i){
  book.close()
- if(i===place){visit(0);return}
+ if(i===place&&target()===i){visit(0);return}
  location.hash=slug[i]
 }
-let transition=0
+let transition=0,sequence=0
 addEventListener('hashchange',()=>{
  book.close()
- delete document.body.dataset.ready;clearTimeout(transition);tip.hidden=true;$('#toast').classList.remove('show')
+ sequence++;passing=true;keys={};joy=[0,0];clearGesture();caption(null);explainGate();delete document.body.dataset.ready;clearTimeout(transition);tip.hidden=true;$('#toast').classList.remove('show')
  $('#load').style.opacity='1';$('#load').textContent='走向'+names[target()]+'…'
- transition=setTimeout(()=>{enter(target());active=false},320)
+ transition=setTimeout(()=>{enter(target());active=false;transition=0},320)
 })
 function enter(i){
- rebuild(i);stops=paths[i]
- pose=home(0);flight=null;current=0;auto=walk=false;joy=[0,0];keys={};drag=null;zoom=0
+ rebuild(i);bakeLamplight(i);localAir(i);stops=paths[i]
+ sound.scene(i);musicLabel()
+ current=waypoint();pose=home(current);flight=null;auto=walk=false;joy=[0,0];keys={};clearGesture();zoom=0;stageGates()
  night.value=shadeOfNight();dusk.value=+(season===1)
  $('h1').textContent=names[i];$('small').textContent=english[i].toUpperCase()
+ document.body.dataset.scene=slug[i]
  document.title=names[i]+' · '+english[i];canvas.setAttribute('aria-label',names[i]+'三维场景')
  $('#points').replaceChildren()
  for(let a of actions){
- a.el=document.createElement('b');a.el.textContent='✦';a.el.dataset.id=a.id;a.el.title=a.text;$('#points').append(a.el)
+ a.el=document.createElement('b');a.el.textContent=a.id==='talk'?'…':'✦';a.el.dataset.id=a.id;a.el.title=a.text;$('#points').append(a.el)
  }
  marks();labels()
 }
 const wide=()=>innerWidth/innerHeight
 function home(i){
- const [name,x,z,h,turn,pitch]=stops[i],p=sm((1.34-wide())/.91)
- if(place!==5)return [x,z+p*(i===0?2.92:.65),h+.34*p,turn,pitch-.024*p]
- return [x,z+p*[4.22,1.65,2.5,1.15][i],h+p*.36,turn-[.009,.04,.057,-.06][i]*p,pitch-p*.035]
+ const [name,x,z,h,turn,pitch,lens=0]=stops[i],p=sm((1.34-wide())/.91)
+ if(place!==5){
+  const offset=place===0&&i===2?0:i===0?(place===1?1.17:place===6?.46:place===7?1.34:place===8?.79:2.92):.65
+  return [x,z+p*offset,h+.34*p,turn,pitch-.024*p,lens]
+ }
+ return [x,z+p*[4.22,1.65,2.5,1.15][i],h+p*.36,turn-[.009,.04,.057,-.06][i]*p,pitch-p*.035,0]
 }
 let current=0,pose=home(0),flight=null,auto=false,walk=false,joy=[0,0],keys={},drag,season=0,zoom=0,tourClock=0,active=false
 camera.rotation.order='YXZ'
@@ -45,14 +55,33 @@ function labels(){
  travel.classList.toggle('on',auto);travel.innerHTML=auto?'<svg viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14M16 5v14"/></svg><span>暂停漫游</span>':play
  travel.setAttribute('aria-label',auto?'暂停漫游':'自动漫游')
 }
+// Route the camera around the fountain instead of flying through its carved crest.
+// Radial easing keeps the outside of the bend clear of railings and flower beds.
+function plazaBend(start,to){
+ if(place!==0)return
+ const [x,z]=start,[u,w]=to,a=z+3.8,b=w+3.8
+ const dx=u-x,dz=b-a,t=clamp(-(x*dx+a*dz)/max(.001,dx*dx+dz*dz))
+ if(hypot(x+t*dx,a+t*dz)>3.15)return
+ const from=Math.atan2(x,a),angle=Math.atan2(u,b)-from
+ const r0=hypot(x,a),r1=hypot(u,b),turn=Math.atan2(sin(angle),cos(angle))
+ return (p,t)=>{
+  const r=lerp(r0,r1,t),R=r-.81*max(0,r-3.48)*sin(PI*t)
+  p[0]=sin(from+turn*t)*R;p[1]=-3.8+cos(from+turn*t)*R
+  // The west-facing bend passes the pillar box. Ease to the clear inner lane.
+  const post=sm((2.1-abs(p[1]+1.034))/1.22)*sm((2.4-abs(p[0]+4.78))/1.41)
+  p[0]+=max(0,-3.44-p[0])*post*sm(t/.13)*sm((1.-t)/.13)
+ }
+}
 function visit(i,touring=false){
  current=(i+stops.length)%stops.length;auto=touring;walk=false;zoom=0
  let to=home(current);to[3]=pose[3]+Math.atan2(sin(to[3]-pose[3]),cos(to[3]-pose[3]))
- flight={start:[...pose],to,t:0,duration:auto?7.4:1.64}
+ $('#points').hidden=true
+ flight={start:[...pose],to,bend:plazaBend(pose,to),t:0,duration:auto?7.4:1.64}
  tourClock=0;labels()
 }
 function manual(moving=true){
  let needs=!!flight||auto||(!walk&&moving)
+ if(needs)armGates()
  if(moving||flight||auto)walk=true
  flight=null;auto=false;if(needs)labels()
 }
@@ -65,17 +94,29 @@ travel.onclick=()=>{if(auto){manual();return}visit(walk?current:current+1,true)}
 let sunIcon=$('#clock').innerHTML
 $('#clock').onclick=()=>{
  season=(season+1)%3
+ $('#clock').setAttribute('aria-label','切换时段 · 当前'+['晴昼','晚霞','星夜'][season])
  $('#clock').innerHTML=[sunIcon,'<svg viewBox="0 0 24 24"><path d="M2 17h20M5 21h14M6.5 14a5.5 5.5 0 0 1 11 0M12 2v3M4 6l2 2m14-2-2 2M1 13h2m18 0h2"/></svg>','<svg viewBox="0 0 24 24"><path d="M20.8 14A9 9 0 0 1 10 3a9 9 0 1 0 10.8 11ZM17 3v6m-3-3h6"/></svg>'][season]
  toast(['晴昼','晚霞','星夜'][season])
 }
-let track='花径来信'
-const choose=document.createElement('input');choose.type='file';choose.accept='audio/*'
-async function toggle(file){
- try{let on=await sound(file);if(file)track=file.name.slice(0,24);$('#music').classList.toggle('on',on);$('#music').title=on?'暂停音乐':'播放音乐';$('#music').setAttribute('aria-label',$('#music').title);toast(on?'正在播放 · '+track:'音乐已暂停')}
+function musicLabel(){
+ const button=$('#music'),on=button.classList.contains('on')
+ const title=sound.title()
+ button.title=(on?'暂停音乐':'播放音乐')+' · '+title
+ button.setAttribute('aria-label',button.title);button.setAttribute('aria-pressed',String(on))
+ return title
+}
+const choose=document.createElement('input');choose.type='file';choose.accept='audio/*';choose.hidden=true;choose.id='localAudio';document.body.append(choose)
+async function toggle(file,restore=false){
+ try{
+  let on=restore?await sound.clear():await sound(file)
+  $('#music').classList.toggle('on',on)
+  const track=musicLabel()
+  toast(restore?'已恢复场景配乐 · '+track:on?'正在播放 · '+track:'音乐已暂停')
+ }
  catch{toast('无法播放，请检查浏览器音频权限')}
 }
 choose.onchange=()=>{if(choose.files.length)toggle(choose.files[0]);choose.value=''}
-$('#music').onclick=e=>{if(e.shiftKey)choose.click();else toggle()}
+$('#music').onclick=e=>{if(e.altKey)toggle(null,true);else if(e.shiftKey)choose.click();else toggle()}
 $('#music').oncontextmenu=e=>{e.preventDefault();choose.click()}
 addEventListener('dragover',e=>e.preventDefault())
 addEventListener('drop',e=>{e.preventDefault();let f=e.dataTransfer.files[0];if(f?.type.startsWith('audio/'))toggle(f);else toast('请选择音频文件')})
@@ -100,31 +141,67 @@ function pointer(e){
  pose[3]+=(e.clientX-drag.x)*f;pose[4]=clamp(pose[4]+(e.clientY-drag.y)*f,-1.25,1.24)
  drag.x=e.clientX;drag.y=e.clientY
 }
-canvas.onpointerdown=e=>{if(e.button!==0)return;tip.hidden=true;manual(false);canvas.setPointerCapture(e.pointerId);drag={id:e.pointerId,x:e.clientX,y:e.clientY,s:e.clientX,t:e.clientY}}
-canvas.onpointermove=e=>{pointer(e);hover(e)}
-canvas.onpointerleave=()=>tip.hidden=true
-canvas.onpointerup=e=>{
- if(e.pointerId===drag?.id&&hypot(e.clientX-drag.s,e.clientY-drag.t)<7)hit(e)?.fn()
- drag=null;tip.hidden=true;canvas.style.cursor='grab'
+// A pinch adjusts the same field of view as the wheel. The first finger cannot
+// accidentally activate a portal when the other one leaves the screen.
+const fingers=new Map()
+let pinch=null
+function span(){
+ const [a,b]=fingers.values()
+ return max(3,hypot(a[0]-b[0],a[1]-b[1]))
 }
-canvas.onlostpointercapture=()=>{drag=null}
-canvas.onwheel=e=>{manual(false);zoom=clamp(zoom+e.deltaY*.022,-24,14)}
+function clearGesture(){
+ fingers.clear();pinch=null;drag=null
+ if(padOwner!==null&&pad.hasPointerCapture(padOwner))pad.releasePointerCapture(padOwner)
+ padOwner=null;joy=[0,0];$('#stick').style.transform=''
+}
+canvas.onpointerdown=e=>{
+ if(e.button!==0||transition||book.open)return
+ tip.hidden=true;manual(false);canvas.setPointerCapture(e.pointerId)
+ if(e.pointerType==='touch'){
+  fingers.set(e.pointerId,[e.clientX,e.clientY])
+  if(fingers.size>=2){pinch={zoom,span:span()};drag=null;return}
+ }
+ drag={id:e.pointerId,x:e.clientX,y:e.clientY,s:e.clientX,t:e.clientY}
+}
+canvas.onpointermove=e=>{
+ if(fingers.has(e.pointerId))fingers.set(e.pointerId,[e.clientX,e.clientY])
+ if(pinch){
+  if(fingers.size>=2)zoom=clamp(pinch.zoom+40*Math.log(pinch.span/span()),-26,14)
+  return
+ }
+ pointer(e);if(e.pointerType!=='touch')hover(e)
+}
+canvas.onpointerleave=()=>tip.hidden=true
+function released(e){
+ fingers.delete(e.pointerId)
+ if(!fingers.size)pinch=null
+ if(drag?.id===e.pointerId)drag=null
+ tip.hidden=true;canvas.style.cursor='grab'
+}
+canvas.onpointerup=e=>{
+ if(!pinch&&e.pointerId===drag?.id&&hypot(e.clientX-drag.s,e.clientY-drag.t)<7)hit(e)?.fn()
+ released(e)
+}
+canvas.onlostpointercapture=canvas.onpointercancel=released
+canvas.onwheel=e=>{manual(false);zoom=clamp(zoom+e.deltaY*.022,-26,14)}
 const pad=$('#joy')
+let padOwner=null
 function stick(e){
  let b=pad.getBoundingClientRect(),x=e.clientX-b.x-b.width/2,y=e.clientY-b.y-b.height/2,d=max(18,hypot(x,y))
  joy=[x/d,-y/d];$('#stick').style.transform='translate('+18*x/d+'px,'+18*y/d+'px)'
 }
-pad.onpointerdown=e=>{manual();pad.setPointerCapture(e.pointerId);stick(e)}
-pad.onpointermove=e=>{if(pad.hasPointerCapture(e.pointerId))stick(e)}
-pad.onlostpointercapture=()=>{joy=[0,0];$('#stick').style.transform=''}
+pad.onpointerdown=e=>{if(transition||passing||book.open||padOwner!==null)return;manual();padOwner=e.pointerId;pad.setPointerCapture(e.pointerId);stick(e)}
+pad.onpointermove=e=>{if(!transition&&!passing&&padOwner===e.pointerId&&pad.hasPointerCapture(e.pointerId))stick(e)}
+pad.onlostpointercapture=pad.onpointerup=pad.onpointercancel=e=>{if(padOwner===e.pointerId){padOwner=null;joy=[0,0];$('#stick').style.transform=''}}
 addEventListener('keydown',e=>{
- if(e.altKey||e.ctrlKey||e.metaKey)return
+ if(e.altKey||e.ctrlKey||e.metaKey||transition||passing)return
  let k=e.key.toLowerCase()
- if(book.open||e.target.tagName==='INPUT')return
+ if(book.open||e.target.tagName==='INPUT'||(e.repeat&&!keys[k]))return
  if(k==='g')return chart()
  if(k==='b')return memory()
  keys[k]=1
  if(e.repeat)return
+ if(k==='v')chooseAir((airMode+1)%3)
  if(k=='h')document.body.classList.toggle('hide')
  if(k=='escape')document.body.classList.remove('hide')
  if(k=='r'||k=='home')visit(0)
@@ -136,7 +213,10 @@ addEventListener('keydown',e=>{
  if(/^[1-4]$/.test(k))visit(+k-1)
 })
 addEventListener('keyup',e=>keys[e.key.toLowerCase()]=0)
-addEventListener('blur',()=>{keys={};drag=null;joy=[0,0]})
+addEventListener('blur',()=>{keys={};clearGesture();joy=[0,0]})
+document.addEventListener('visibilitychange',()=>{before=performance.now();keys={};clearGesture();joy=[0,0]})
+const stonePier=(x,z)=>x>=-6.98&&x<=1.43&&z>=-2.16&&z<=.09
+const safeBank=(x,z)=>abs(x)<=1.43||stonePier(x,z)||bank(x,z)>=.1
 function move(dt){
  let dx=(keys.d||keys.arrowright||0)-(keys.a||keys.arrowleft||0)+joy[0],dz=(keys.w||keys.arrowup||0)-(keys.s||keys.arrowdown||0)+joy[1]
  if(dx||dz){
@@ -148,15 +228,19 @@ function move(dt){
  let x=clamp(x0+(dx*cos(a)-dz*sin(a))*speed,-mx,mx),z=clamp(z0-(dx*sin(a)+dz*cos(a))*speed,mn,max(z0,mz))
  if(place===5&&x>2.65&&x<11.55)z=max(-7.32,z)
  if(place===7){
- if(x>4.57&&z<-.14)z=-.14
- z=max(z,lift>.86&&abs(x)<1.92?-6.3:-5.01)
+ if(x>5.79&&z<-.14)z=-.14
+ if(x<1.58)z=max(z,-3.18)
+ z=max(z,lift>.86&&abs(x-4.12)<1.53?-6.3:-4.97)
  if(z>3.88&&z<9.6&&abs(x0)<1.9)x=clamp(x,-1.65,1.65)
  }
- if(place===6&&abs(x)>1.43&&bank(x,z)<.1){
- if(abs(x0)<=1.43)x=clamp(x,-1.43,1.43)
- else {x=x0;z=z0}
+ if(place===6&&!safeBank(x,z)){
+ // Slide along the quay rather than getting stuck on a diagonal step.
+ if(safeBank(x,z0))z=z0
+ else if(safeBank(x0,z))x=x0
+ else{x=x0;z=z0}
  }
  if(place===8&&x>2.03)z=max(z,-2.22)
+ if(place===4&&z>1.76&&z<7.17)x=clamp(x,-1.5,1.5)
  if(place===4&&abs(x)>2.82)z=max(z,-7.15)
  if(place===8&&abs(x)>2.6&&(z-4.81)*(z0-4.81)<0)z=z0
  if(place===2&&abs(x)>4.4)z=max(-5.03,z)
@@ -165,21 +249,23 @@ function move(dt){
  if(s<b&&s>0){x=u+(x-u)*b/s;z=w+(z-w)*b/s}
  }
  pose[0]=x;pose[1]=z;pose[2]=lerp(pose[2],1.72,1-exp(-dt*3))
+ walkIntoGate(x0,z0,x,z)
  }
  if(flight){
  let f=flight;f.t+=dt
  let t=sm(f.t/f.duration)
  pose=f.start.map((n,i)=>lerp(n,f.to[i],t))
+ if(f.bend)f.bend(pose,t)
  let height=sin(t*PI)*clamp(hypot(f.start[0]-f.to[0],f.start[1]-f.to[1])*.084,0,1.27)
  pose[2]+=height;pose[4]-=.14*height
  if(place===5&&((current===3&&f.start[0]>1)||(current===2&&f.start[0]<-8)))pose[1]+=sin(t*PI)*3.4
- if(t>=1)flight=null
+ if(t>=1){flight=null;armGates()}
  }else if(auto){
  tourClock+=dt;pose[3]+=.032*dt
  if(tourClock>3.1)visit(current+1,true)
  }
 }
-const fov=()=>62+sm((1.36-wide())/.9)*16+zoom
+const fov=()=>clamp(62+sm((1.36-wide())/.9)*16+zoom+(pose[5]||0),36,98)
 let scale=1,lag=0,rest=0
 function resize(){
  camera.aspect=wide();camera.fov=fov();camera.updateProjectionMatrix()
@@ -187,13 +273,20 @@ function resize(){
 }
 addEventListener('resize',()=>{if(!walk&&!auto&&!flight)pose=home(current);resize()})
 enter(target());resize()
-let before=performance.now(),elapsed=1.8
+let before=performance.now(),elapsed=1.8,contextLost=false
+canvas.addEventListener('webglcontextlost',e=>{
+ e.preventDefault();contextLost=true
+ $('#load').textContent='图形设备暂不可用，正在等浏览器恢复…';$('#load').style.opacity='1'
+})
+canvas.addEventListener('webglcontextrestored',()=>{
+ contextLost=false;refKey='';active=false;before=performance.now()
+})
 function frame(ms){
  let seconds=(ms-before)*.001,dt=clamp(seconds,.001,.45);before=ms
- if(book.open){requestAnimationFrame(frame);return}
+ if(contextLost||transition||book.open||document.hidden){requestAnimationFrame(frame);return}
  if(active){
   lag=seconds>.055?min(lag+1,8):max(0,lag-.14)
-  const moving=flight||drag||joy.some(Boolean)||Object.values(keys).some(Boolean)||abs(shadeOfNight()-night.value)>.04||abs(+(season==1)-dusk.value)>.04
+  const moving=flight||drag||pinch||joy.some(Boolean)||Object.values(keys).some(Boolean)||abs(shadeOfNight()-night.value)>.04||abs(+(season==1)-dusk.value)>.04
   rest=moving?0:rest+seconds
   let desired=scale
   if(lag>=3&&moving)desired=.66
@@ -208,12 +301,14 @@ function frame(ms){
  dusk.value=lerp(dusk.value,+(season==1),1-exp(-dt*4));night.value=lerp(night.value,shadeOfNight(),1-exp(-dt*4))
  let [x,z,h,a,p]=pose
  let groundY=H(x,z)
- if(place===6 && abs(x)<1.7 && z<12)groundY=max(.425,groundY)
+ if(place===4&&typeof grovePathY==='function')groundY=grovePathY(x,z)
+ if(place===6 && (abs(x)<1.7||stonePier(x,z)) && z<12)groundY=max(.425,groundY)
  camera.position.set(x,groundY+h,z);camera.rotation.set(p,a,0)
  if(camera.fov!==fov()){camera.fov=fov();camera.updateProjectionMatrix()}
  pointScale.value=canvas.height*.5/Math.tan(camera.fov*PI/360)
- camera.updateMatrixWorld();glints();reflection();renderer.render(scene,camera)
- if(!active){active=true;requestAnimationFrame(()=>{
+ camera.updateMatrixWorld();glints();nearPlaces();reflection();renderer.render(scene,camera)
+ if(!active){active=true;const id=sequence;requestAnimationFrame(()=>{
+ if(id!==sequence||transition||place!==target())return
  $('#load').style.opacity='0';document.body.dataset.ready=slug[place]
  })}
  requestAnimationFrame(frame)
