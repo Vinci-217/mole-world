@@ -65,15 +65,47 @@ nav button{width:36px;height:36px}nav{gap:7px}nav svg{width:18px}aside{display:n
 }
 @media(max-width:360px){.logo svg{display:none}nav{gap:3px}.logo h1{font-size:25px}#joy{bottom:calc(var(--base) + 56px)}}
 @media(max-height:550px){:root{--base:23px}.logo,nav{top:15px}h1{font-size:32px}#joy{width:66px;height:66px}nav button{width:36px;height:36px}}
+
+#chart{width:auto;padding:0 16px;gap:8px;letter-spacing:2px}
+.logo{text-shadow:0 1px 4px #37381e88}
+#tip{position:fixed;pointer-events:none;background:#20332deb;color:#fff4cc;padding:6px 12px;border-radius:18px;border:1px solid #fff3c591;transform:translate(-50%,-140%);white-space:nowrap}
+#points{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+#points b{position:absolute;line-height:1;transform:translate(-50%,-50%);font-size:19px;color:#fffacb;text-shadow:0 0 4px #844a19,0 0 7px #ffba38;animation:twinkle 3s infinite}
+@keyframes twinkle{50%{opacity:.54}}
+.hide :is(#points,#tip){display:none}
+dialog{width:min(710px,94vw);border:1px solid #fff6c69c;border-radius:24px;background:linear-gradient(141deg,#28494af7,#182e37fa);color:#fffbea;padding:clamp(17px,3vw,30px);max-height:91dvh;box-shadow:0 16px 65px #1026184a}
+dialog::backdrop{background:#11262952;backdrop-filter:blur(6px)}
+dialog h2{font:500 24px Georgia,'Songti SC',serif;margin:0 30px 18px 0;letter-spacing:3px}
+dialog p{font-size:16px;line-height:1.95;letter-spacing:.045em;margin:12px 0}
+#close{position:absolute;right:18px;top:16px;width:34px;height:34px;background:#ffffff17;border-radius:50%;font-size:24px}
+#grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+#grid button{overflow:hidden;position:relative;isolation:isolate;aspect-ratio:1.7;width:100%;border-radius:13px;border:1px solid #ffffff70;align-items:end;padding-bottom:9px;letter-spacing:2px;font-size:17px;text-shadow:0 1px 4px #000}
+#grid button img,#grid button:after{position:absolute;inset:0;width:100%;height:100%;z-index:-2;object-fit:cover}
+#grid button:after{content:"";background:linear-gradient(transparent 47%,#0c1f26dc);z-index:-1}
+#grid button:is(:hover,.here){border-color:#ffde94;color:var(--gold);outline:1px solid var(--gold)}
+#grid button.here:before{content:"所在位置";position:absolute;left:0;top:0;font-size:11px;letter-spacing:0;color:#69441b;background:#ffdf9a;border-radius:0 0 9px;padding:3px 6px;text-shadow:none}
+.note{font-size:13px;line-height:1.7;color:#e0e8debf;margin-top:17px}
+dialog a{color:var(--gold);text-underline-offset:4px}
+#book{max-width:560px;margin:auto}
+#book img{width:100%;height:min(23vh,175px);object-fit:cover;border-radius:12px}
+#turn{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+#turn button{padding:8px 17px;border:1px solid #ffdf96aa;color:#ffe1a0;border-radius:22px}
+@media(max-width:760px){#chart span,#full{display:none}#chart{padding:0;width:36px}#grid{gap:8px}#grid button{font-size:14px;letter-spacing:1px;aspect-ratio:.94}dialog p{font-size:15px}#toast{max-width:94vw;text-align:center;white-space:normal;width:max-content}}
+@media(max-width:475px){#photo,.logo svg{display:none}}
+@media(max-height:540px) and (min-width:580px){#grid button{aspect-ratio:2.5}dialog{padding:16px;width:min(96vw,123vh)}dialog h2{font-size:18px;margin-bottom:10px}.note{margin-top:8px}}
 </style>
 </head>
 <body>
 <canvas id="world" aria-label="神秘花海三维场景"></canvas>
 <div class="veil"></div>
+<div id="points" aria-hidden="true"></div><div id="tip" hidden></div>
+<dialog aria-labelledby="heading"><button id="close" aria-label="返回场景">×</button><div id="pages"></div></dialog>
 <header class="logo"><h1>神秘花海</h1><small>SECRET MEADOW</small>
 <svg viewBox="0 0 40 40"><path fill="currentColor" d="M17 25C4 24 0 11 4 9Q13 8 17 25M19 25C14 8 33 0 34 4Q35 18 19 25M18 27Q33 15 32 25Q29 34 18 27M16 26Q10 35 6 30Q4 25 16 26"/><path d="M14 32Q21 22 14 10M17 23Q18 11 25 9"/><path fill="currentColor" d="M37 28q0 5 4 5-4 0-4 5 0-5-4-5 4 0 4-5"/></svg>
 </header>
 <nav>
+<button id="chart" aria-label="选择场景"><svg viewBox="0 0 24 24"><path d="M2 6l7-3 6 3 7-3v15l-7 3-6-3-7 3ZM9 3v15m6-12v15"/></svg><span>场景</span></button>
+<button id="read" aria-label="翻开回忆录"><svg viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q6-2 10 1 4-3 10-1V5q-5-2-10 1v14M6 9h2m8 0h2"/></svg></button>
 <button id="music" aria-label="播放音乐"><svg viewBox="0 0 24 24"><path d="M9 17V6l11-3v12M9 10l11-3"/><ellipse cx="6" cy="17.8" rx="3" ry="2.4"/><ellipse cx="17" cy="15.5" rx="3" ry="2.4"/><path id="slash" d="M3 3l18 18" stroke-width="2.1"/></svg></button>
 <button id="clock" aria-label="切换时段"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.3"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4.2 4.2l2.2 2.2m11.2 11.2 2.2 2.2M4.2 19.8l2.2-2.2M17.6 6.4l2.2-2.2"/></svg></button>
 <button id="photo" aria-label="保存风景照"><svg viewBox="0 0 24 24"><path d="M4 6.7h3l2-3h6l2 3h3a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.7a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/></svg></button>
@@ -89,7 +121,7 @@ nav button{width:36px;height:36px}nav{gap:7px}nav svg{width:18px}aside{display:n
 <footer><button id="tour"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M6 4q0-1 1-.5l13 8q1 .5 0 1l-13 8Q6 21 6 20Z"/></svg><span>自动漫游</span></button></footer>
 <div id="joy"><div id="stick"></div></div>
 <div id="toast" role="status"></div>
-<div id="load">花海苏醒中…</div>
+<div id="load">正在走进画里…</div>
 <script>
 window.addEventListener('error',()=>{let l=document.querySelector('#load');if(l&&l.style.opacity!=='0')l.textContent="请使用支持 WebGL 2 的浏览器，并开启硬件加速"})
 </script>

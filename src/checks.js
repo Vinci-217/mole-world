@@ -1,13 +1,60 @@
-const {chromium}=require('playwright');
-(async()=>{
-const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader']})
+// Smoke test a built copy. Requires Playwright and a local Chromium installation.
+const {chromium}=require('playwright')
+const assert=require('node:assert/strict')
+const url=process.env.WALK_URL||'http://localhost:3000/'
+;(async()=>{
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM||'/usr/bin/chromium',args:['--no-sandbox','--enable-unsafe-swiftshader','--use-angle=swiftshader']})
 try{
-let page=await browser.newPage({viewport:{width:+process.argv[2]||1060,height:+process.argv[3]||638}})
-page.on('pageerror',e=>console.error(e));page.on('console',m=>console.log(m.text().slice(0,500)))
-await page.goto('http://localhost:3000/walk/')
-await page.waitForTimeout(400)
-for(let s of process.argv.slice(4)){
- await page.evaluate(k=>window.show(...k),s.split('-').map(Number))
- await page.screenshot({path:s+'.png',timeout:50000})
+let errors=[]
+let page=await browser.newPage({viewport:{width:870,height:510}})
+page.setDefaultTimeout(90000)
+page.on('pageerror',e=>{errors.push(e);console.error(e)})
+page.on('console',m=>{if(m.type()==='error'){errors.push(m.text());console.log(m.text().slice(0,600))}})
+const wait=async s=>{
+ await page.waitForFunction(k=>document.body.dataset.ready===k,s)
+ console.log(s,await page.title())
 }
+const click=async sel=>page.evaluate(sel=>document.querySelector(sel).click(),sel)
+async function tap(id){
+ const [x,y]=await page.evaluate(id=>{
+ let t=document.querySelector('#points [data-id="'+id+'"]'),r=t.getBoundingClientRect()
+ if(!r.width)throw Error('missing '+id)
+ return [r.x+r.width/2,r.y+r.height/2]
+ },id)
+ console.log('tap',id,Math.round(x),Math.round(y))
+ await page.mouse.click(x,y)
+}
+await page.goto(url+'#outpost')
+await wait('outpost')
+await page.waitForTimeout(970)
+await page.screenshot({path:'station.png'})
+await tap('read')
+assert.match(await page.textContent('#book'),/2009/)
+await click('#resume')
+await tap('gate')
+console.log(await page.textContent('#toast'))
+await page.waitForTimeout(1750)
+await tap('gate')
+await wait('forest')
+await tap('light')
+await click('#chart')
+await click('[data-scene="8"]')
+await wait('academy')
+await tap('fan')
+await tap('globe')
+await click('#read')
+assert.match(await page.textContent('#book'),/2008/)
+await click('[data-scene="5"]')
+await wait('meadow')
+await tap('go')
+await wait('outpost')
+await page.setViewportSize({width:390,height:800})
+await click('#chart')
+await page.screenshot({path:'mobile.png'})
+await click('[data-scene="6"]')
+await wait('lake')
+await page.keyboard.press('t')
+await page.keyboard.press('2')
+assert.equal(errors.length,0)
+console.log('PASS')
 }finally{await browser.close()}})()

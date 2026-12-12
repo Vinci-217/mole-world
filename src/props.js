@@ -1,6 +1,6 @@
 // All static props are merged into one indexed mesh per place.
 const stone=0xffe1ad, chalk=0xfff1cf, sand=0xd49d6b, mid=0xba7652, sienna=0x863c2d, ink=0x29243f, navy=0x253966, azure=0x2561ae, gilt=0xffb331, red=0xda2644, glass=0x89d6f9, jade=0x128878
-let place=0,actions=[],updates=[],blocks=[],moving=[],hero,petGroup
+let place=0,actions=[],updates=[],blocks=[],moving=[]
 function action(text,x,y,z,id,fn,reach=.88){
  actions.push({text,at:v(x,y,z),id,fn,reach})
 }
@@ -137,7 +137,7 @@ function bush(x,y,z,s=1,fl=true){
  }
 }
 function tree(x,z,h=5,pink=false){
- let c=pink?[0xff8fa8,0xffabc5,0xffc6c4]:[0x58a447,0x539d32,0x8fbf3a]
+ let c=place===4?[0x236452,0x2d7462,0x356859]:place===7?[0x588147,0x6e9942,0x558444]:pink?[0xff8fa8,0xffabc5,0xffc6c4]:[0x80b94a,0x8abc44,0x9ec24a]
  curve([[x,-.25,z],[x-.15,h*.33,z+.12],[x+.15,h*.65,z],[x,h,z]],h*.085,.062,bark)
  for(let i=0;i<8;i++){
  let a=tau*i/8,u=x+cos(a)*h*.27,w=z+sin(a)*h*.27,b=h*r(.76,1.08)

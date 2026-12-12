@@ -45,7 +45,9 @@ function surrounding(){
  if(place===7||place===8)way(5,0,1.7,13.33)
 }
 function rebuild(i){
- reset();place=i;seed=i===5?initialSeed:882+i;ambient.value.set(i===5?0:4,i===5?.023:.019)
+ reset();place=i;shared.region.value=i;refKey='';
+ canvas.style.filter=i===5?'saturate(1.1) contrast(1.045)':i===7?'saturate(.79) contrast(.95)':i===8?'saturate(.89) contrast(.95)':'saturate(.86) contrast(.966)';
+ seed=i===5?initialSeed:882+i;ambient.value.set(i===5?0:4,i===5?.023:.019)
  outside.forEach(m=>m.visible=i!==1)
  lift=0;opened=false;storm=-1
  if(i===5){
@@ -58,9 +60,9 @@ function rebuild(i){
  surrounding()
  finish();cards(sprays,0)
  if(![1,3].includes(i))gardens()
- motes(lamps.length,0);motes(i===4?444:226,1)
+ motes(lamps.length,0);motes(i===4?272:42,1)
  if([0,2,6,7,8].includes(i)){
- motes(116,2)
- for(let j=0;j<9;j++)butterfly(r(-5,5),r(.94,2.46),r(-2.45,6.68),.137,pick([0xffb313,0x64deff,0xff7d6c]))
+ motes(place===7?0:41,2)
+ for(let j=0;j<3;j++)butterfly(r(-5,5),r(.94,2.46),r(-2.45,6.68),.137,pick([0xffb313,0x64deff,0xff7d6c]))
  }
 }

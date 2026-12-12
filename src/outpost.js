@@ -212,6 +212,15 @@ function outpost(){
  pine(j*(2.09+i*.17),z,r(7,13));bush(j*r(1.77,3.57),.14,z,.86,false)
  }
  }
+ // Canvas sacks stored beside the tent
+ for(let row=0;row<3;row++)for(let i=0;i<3-row;i++){
+ let x=4.12+.86*i+.42*row,y=.214+.341*row,z=.15+.064*sin(i*4+row)
+ let angle=.074*sin(row*2+i)
+ orb(x,y,z,.514,.244,.357,0xc49156,[0,angle,0])
+ orb(x,y+.022,z,.509,.238,.342,0xe6bc7f,[0,angle,0])
+ for(let k of [-1,1])box(x+k*.206,y+.066,z+.326-k*.206*angle,.037,.148,.022,0x9d643d,[0,k*.32,0])
+ }
+ shade(5,.13,1.96,.83,.55);block(5,.16,1.39)
  action('升起铁闸',0,2.1,-6.72,'gate',gate,2.67)
  action('读布告',-4.67,1.48,.3,'read',memory,1.22)
  action('敲响塔钟',-7.84,6.54,-3.42,'bell',bells,1.5)

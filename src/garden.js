@@ -15,8 +15,9 @@ function shade(x,z,w,d,a=.5,ang=0){
 let time={value:0},night={value:0},dusk={value:0}
 const shared={smap:{value:null},time,night,dusk,shadow:{value:shadow}}
 const ambient={value:new T.Vector2(0,.023)};shared.ambient=ambient
+shared.region={value:5}
 const gl=`
-uniform vec2 ambient;
+uniform vec2 ambient;uniform float region;
 uniform float time,night,dusk;uniform sampler2D shadow;
 float hash(vec2 p){vec3 p3=fract(p.xyx*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
@@ -29,6 +30,8 @@ vec3 atmosphere(vec3 c,vec3 pos){
  float sunlit=pow(max(0.,dot(normalize(dir),sun)),7.);
  c=mix(c,mix(mix(vec3(.49,.73,.98),vec3(.26,.31,.61),night),haze(),clamp(h*1.6,0.,1.)*.76+night*.22),h*.83);
  c+=vec3(1.,.76,.4)*sunlit*(.078+dusk*.32)*(1.-night);
+ if(region==7.)c=mix(c,vec3(.08,.19,.21),smoothstep(7.,17.,-pos.z)*.74);
+ if(region==4.)c=mix(c,vec3(.07,.23,.28),smoothstep(4.,25.,dist)*.79);
  return c;
 }
 uniform sampler2D smap;
@@ -69,6 +72,11 @@ void main(){
  vec2 st=d.xy*290./(.8+abs(d.z));float id=hash(floor(st));
  c+=night*step(.985,id)*(1.-smoothstep(.0,.22,length(fract(st)-.5)))*(.7+.3*sin(time*2.+200.*id));
  c+=mix(vec3(1.,.84,.55),vec3(.65,.87,1.),night)*(.5*exp(-s*5.)+1.3*exp(-s*23.)+1.-smoothstep(.042,.045,s));
+ if(region!=5.){
+   vec3 blue=region==7.?vec3(.55,.79,.88):region==8.?vec3(.52,.83,.98):vec3(.44,.74,.97);
+   if(region==4.)blue=vec3(.12,.32,.4);
+   c=mix(c,mix(blue,vec3(.96,.96,.85),1.-smoothstep(-.04,.57,y)),(region==4.?.94:.69)*(1.-max(dusk,night)));
+ }
  gl_FragColor=vec4(c,1.);
 }`,{},{depthWrite:false});sky.frustumCulled=false;sky.renderOrder=-9
 // Soft-edged cumulus banks, built from illuminated billows
@@ -176,8 +184,8 @@ function finish(){
  float dif=dot(n,normalize(vec3(.73,.96,.57)));
  vec2 p=W.xz+W.y*vec2(.64,.45);
  float pat=noise(p*3.)*.1+noise(p*15.)*.075+noise(p*70.)*.06;
- c*=.84+pat;
- c*=mix(vec3(.48,.46,.58),vec3(1.32,1.21,1.09),clamp(.37+dif*.56+n.y*.18,0.,1.));
+ c*=.956+pat*.26;
+ c*=mix(vec3(.64,.59,.62),vec3(1.16,1.11,1.02),clamp(.34+.41*smoothstep(-.16,.18,dif)+n.y*.18+dif*.14,0.,1.));
  if(color.w>.5&&color.w<1.5)c*=mix(vec3(.36,.48,.71),vec3(1.),shade(W.xz));
  if(max(abs(W.x),abs(W.z))<17.)c*=mix(vec3(.68,.66,.8),vec3(1.),sunOcclusion(W));
  c=light(c);
@@ -194,6 +202,8 @@ function finish(){
  }
  if(color.w>4.5)c+=vec3(.55,.39,.12)*pow(max(0.,dot(n,normalize(normalize(cameraPosition-W)+vec3(.5,.9,.55)))),10.);
  
+ float edge=abs(dot(n,normalize(cameraPosition-W)));
+ c=mix(c,vec3(.31,.17,.098),.46*(1.-smoothstep(.025,.105,edge)));
  gl_FragColor=vec4(atmosphere(c,W),1.);
  }`)
  P.length=N.length=C.length=I.length=0
@@ -220,6 +230,11 @@ function meadow(){
  vec3 grass=mix(vec3(.08,.39,.22),vec3(.76,.92,.28),smoothstep(.13,.88,n));
  vec3 dirt=mix(vec3(.60,.39,.23),vec3(1.,.83,.56),n);
  vec3 c=mix(dirt,grass,smoothstep(.48,1.13,d+n*.59-.26));c*=L*(.89+.14*noise(p*27.)+.05*noise(p*80.));
+ if(region!=5.){
+ vec3 field=region==8.?vec3(.71,.81,.32):region==7.?vec3(.48,.67,.34):vec3(.52,.74,.39);
+ vec3 earth=region==8.?vec3(.98,.835,.55):vec3(.84,.68,.47);
+ c=mix(earth,field,smoothstep(.69,.79,d+n*.29-.13))*(.945+.089*smoothstep(.39,.57,n));
+ }
  gl_FragColor=vec4(garden(c,W,shade(p)*(.48+.52*sunOcclusion(W))),1.);
  }`)
 }
@@ -269,7 +284,13 @@ function puff(x,y,z,w,h,d,c,density=1,k=5){
 // Divide foliage into cells so off-screen plants need no vertex processing.
 function cards(list,mode){
  const cells=new Map()
+ let idx=0
  for(let plant of list){
+  // Thin the back layers of foliage without altering the seeded layout.
+  if(mode===0&&place!==5&&plant[7]===5&&plant[3]>.34){
+   const step=hypot(plant[0],plant[2])>12.5?4:2
+   if((idx++%step)!==0)continue
+  }
   let key=100*floor(plant[0]/9)+floor(plant[2]/9)
   if(!cells.has(key))cells.set(key,[])
   cells.get(key).push(plant)
@@ -324,14 +345,17 @@ function gardens(){
  A.push(x-u,y,z-f,x+u,y,z+f,x+dx,y+h,z+dz)
  B.push(...col(c,.46),0,...col(c,.59),0,...col(c),bend)
  }
- for(let i=0;i<73000;i++){
+ for(let i=0;i<(place===5?73000:13800);i++){
  let x=r(-21,21),z=r(-20,20),d=dist(x,z)
  if(d<r(.65,1.18))continue
- let y=H(x,z)-.032,s=r(.07,.33),c=mix(0x4baf43,0xc8e752,r(.1,.83)+.2*sin(x*1.3+z))
+ let y=H(x,z)-.032,s=r(.07,.33)*(place===5?1:.61),c=mix(0x4baf43,0xc8e752,r(.1,.83)+.2*sin(x*1.3+z))
  blade(x,y,z,r(-.16,.16),s,r(-.13,.13),r(.011,.046),c,s*.2)
  }
  let species=[[rose,0],[cream,1],[gold,4],[white,1],[lilac,2],[0xff9eb8,2],[blue,3],[coral,0],[0xffbe4b,3],[0xffdae3,0],[0xa473ff,3],[0xff5185,2]]
- for(let i=0;i<(place===7?850:place===8?1260:place===4?440:2800);i++){
+ if(place===7)species=[[0xf4d679,1],[cream,1],[0xf5a371,4]]
+ if(place===8)species=[[cream,1],[0xffca48,1],[0xff8f80,1]]
+ if(place===4)species=[[0x7fffd5,1],[0x77caff,1]]
+ for(let i=0;i<(place===5?2800:place===7?105:place===8?241:place===4?80:460);i++){
  let X=r(-26,28),Z=r(-27,24),base=pick(species),s=r(.62,1.3)
  for(let j=0;j<13;j++){
  let x=X+r(-1,1)*r(),z=Z+r(-1,1)*r(),d=dist(x,z)
@@ -626,7 +650,7 @@ function motes(n,mode){
  vec3 p=position;float a=args.x,s=args.y;
  float t=time;
  float k=.62+.38*sin(t*1.84+a*17.);
- ${mode==1?`p.y=mod(p.y+t*.113,7.);p.x+=cos(t*.4+a)*1.2;p.z+=sin(t*.5+a);s*=.165;`:mode==2?`p.y=mod(p.y-time*(.36+args.z*.27),9.);p.x+=sin(t*.62+a)*.72+p.y*.53;p.z+=cos(t*.46+args.z*32.);s*=.097;`:`s*=2.1+night*1.3;p+=normalize(cameraPosition-p)*.23;`}
+ ${mode==1?`p.y=mod(p.y+t*.113,7.);p.x+=cos(t*.4+a)*1.2;p.z+=sin(t*.5+a);s*=.165;`:mode==2?`p.y=mod(p.y-time*(.36+args.z*.27),9.);p.x+=sin(t*.62+a)*.72+p.y*.53;p.z+=cos(t*.46+args.z*32.);s*=.097;`:`s*=(region==5.?2.1:1.14)+night*1.3;p+=normalize(cameraPosition-p)*.23;`}
  vec4 mv=viewMatrix*vec4(p,1.);
  gl_PointSize=clamp(scale*s/max(.15,-mv.z),1.,420.);
  gl_Position=projectionMatrix*mv;
