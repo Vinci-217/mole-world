@@ -1,0 +1,16 @@
+{
+  "name": "bloom-meadow-walk",
+  "version": "5.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.cjs",
+    "test": "node navigation.test.mjs && node routes.test.mjs"
+  },
+  "dependencies": {
+    "three": "0.174.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head><meta charset="utf-8"><meta name="color-scheme" content="light">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>神秘花海 · 花间漫游</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;user-select:none;background:#acd8ed;color:#fffdf3;font:500 14px/1.35 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}button,canvas{touch-action:none;user-select:none;-webkit-tap-highlight-color:transparent}#world{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab;outline:none}#world:active{cursor:grabbing}button{display:inline-flex;align-items:center;justify-content:center;gap:.5em;font:inherit;letter-spacing:.04em;color:inherit;background:none;border:none;padding:0 15px;height:41px;border-radius:26px;white-space:nowrap;cursor:pointer;transition:color .15s,background .15s}button:hover,button:focus-visible{background:#fff3}button:focus-visible{outline:2px solid #ffed99}button[aria-pressed=true]{color:#21423d;background:#fffbe7}button svg{width:19px;height:19px}svg{display:block;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+[hidden]{display:none!important}.ui{position:fixed;inset:0;pointer-events:none;transition:opacity .2s}.ui>*{pointer-events:auto}.hud{background:#152f2cbb;box-shadow:0 4px 15px #1c351f26,inset 0 1px 0 #fff3;backdrop-filter:blur(15px);border:1px solid #e6f9d24a;padding:4px;border-radius:40px;display:flex;align-items:center}.brand{position:absolute;left:max(26px,env(safe-area-inset-left));top:max(20px,env(safe-area-inset-top));display:flex;align-items:center;gap:10px;text-shadow:0 2px 5px #194b48bb,0 1px 17px #103b44bb;pointer-events:none}.brand svg{width:41px;height:41px;filter:drop-shadow(0 2px 4px #20542388)}h1{font:600 26px/1.1 "Songti SC","STSong",serif;letter-spacing:.13em;margin:0}
+.tools{position:absolute;top:max(17px,env(safe-area-inset-top));right:max(22px,env(safe-area-inset-right));gap:1px}.tools button{width:40px;height:40px;padding:0}.routes{position:absolute;left:50%;bottom:max(22px,env(safe-area-inset-bottom));transform:translateX(-50%);max-width:97vw}.routes i{display:inline-block;height:20px;width:1px;background:#f5f8ea5c;margin:0 5px}#hint{position:absolute;bottom:max(89px,calc(env(safe-area-inset-bottom) + 66px));left:50%;transform:translateX(-50%);font-size:13px;text-shadow:0 1px 4px #1c3729;white-space:nowrap;padding:7px 16px;border-radius:20px;transition:opacity .3s;background:#15332890;pointer-events:none}.hide{opacity:0}.clean .ui{visibility:hidden;opacity:0}#restore{position:fixed;top:13px;right:13px;padding:0;width:41px;display:none;opacity:0}.clean #restore{display:flex}.clean #restore:hover,.clean #restore:focus-visible{opacity:1;background:#112722aa}#loading{position:absolute;inset:0;background:linear-gradient(180deg,#88cee6,#f6fcdd 65%,#bde291);display:grid;text-align:center;align-content:center;justify-items:center;color:#244c47;letter-spacing:.08em;font-size:17px;padding:22px}
+dialog{color:#253f3a;background:#fffdf1;border:0;width:min(356px,95vw);border-radius:25px;padding:25px;box-shadow:0 12px 70px #16211740}dialog::backdrop{background:#1425234d}dialog p{line-height:1.7}dialog h2{font:700 23px "Songti SC",serif;margin:0 0 16px}dialog button{width:100%;background:#235d4b;color:white}dialog button:hover{background:#31765d}
+@media(max-width:700px),(max-height:490px){.brand{top:max(15px,env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left));gap:5px}.brand svg{width:30px;height:30px}h1{font-size:21px}.tools{top:max(11px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));padding:2px}.tools button{width:36px;height:36px}.routes{bottom:max(12px,env(safe-area-inset-bottom));padding:3px}.routes button{padding:0 13px;font-size:13px}.routes i{margin:0 3px}#hint{bottom:max(73px,calc(env(safe-area-inset-bottom) + 56px))}}
+@media(max-width:530px){.routes button{padding:0 clamp(6px,2.3vw,13px);letter-spacing:0}.routes button svg{display:none}.tools #full{display:none}.routes i{margin:0 1px}#hint{font-size:12px}}
+</style>
+</head><body>
+<canvas id="world" tabindex="0" aria-label="可步行的三维花园，点地面或用方向键行走，拖动画面转向"></canvas>
+<div class="ui">
+<div class="brand"><svg viewBox="0 0 44 44" aria-hidden="true"><g fill="#fffdf2" stroke="none"><path id="petal" d="M21.9 18C8 5 21.7-6 26.6 4.9c1.2 4.5-1.8 9.8-4.7 13.1Z"/><use href="#petal" transform="rotate(72 22 22)"/><use href="#petal" transform="rotate(144 22 22)"/><use href="#petal" transform="rotate(216 22 22)"/><use href="#petal" transform="rotate(288 22 22)"/><circle cx="22" cy="22" r="3.7" fill="#ffde6b"/></g></svg><h1>神秘花海</h1></div>
+<div class="tools hud">
+<button id="help" title="怎么玩" aria-label="操作说明"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 0 1 6 0c0 2-3 2-3 4v.8m0 3.2v.1"/></svg></button>
+<button id="hide" title="隐藏界面 (H)" aria-label="隐藏界面"><svg viewBox="0 0 24 24"><path d="M3 8h3l2-3h8l2 3h3v12H3Z"/><circle cx="12" cy="13.5" r="4"/></svg></button>
+<button id="full" title="全屏" aria-label="全屏"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button>
+<button id="reset" title="回到起点 (R)" aria-label="回到起点"><svg viewBox="0 0 24 24"><path d="M3 4v6h6M3.5 9a9 9 0 1 1 1.5 8"/></svg></button>
+</div>
+<div id="hint" class="hide" role="status"></div>
+<nav class="routes hud" aria-label="取景和散步">
+<button id="wide" aria-pressed="true" title="全景"><svg viewBox="0 0 24 24"><path d="M2 5q10 3 20 0v14q-10-3-20 0ZM3 15l6-6 5 5 3-3 4 4"/></svg>全景</button>
+<button id="eye" aria-pressed="false" title="第一人称 (V)"><svg viewBox="0 0 24 24"><path d="M2 12Q12-2 22 12Q12 26 2 12Z"/><circle cx="12" cy="12" r="3.2"/></svg>漫步</button><i></i>
+<button data-go="arch" title="走向花拱 (1)">花拱</button>
+<button data-go="cottage" title="走向小屋 (2)">小屋</button>
+<button data-go="bloom" title="走向大花 (3)">大花</button>
+</nav>
+</div>
+<button id="restore" title="恢复界面" aria-label="恢复界面"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+<dialog id="guide"><h2>在花间散步</h2><p>点地面，或用 WASD、方向键行走。拖动转身，滚轮或双指缩放。点花拱、小屋或大花，可以沿途走过去。</p><p>V 切换漫步与全景，R 回到起点。H 隐藏界面，按 H 或点右上角恢复。</p><form method="dialog"><button>回到花海</button></form></dialog>
+<div id="loading" role="status">正在铺开花海…</div>
+<!-- MIT license --><script>/* BUNDLE */</script>
+</body></html>
